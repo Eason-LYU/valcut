@@ -17,7 +17,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-public class Kill {public double time {get;set;} public string victim {get;set;}}
+public class Kill {public double? ability_time {get;set;} public double time {get;set;} public string victim {get;set;}}
 public class Clip : INotifyPropertyChanged {
  public Kill[] events {get;set;}
  public bool live {get;set;}
@@ -226,7 +226,10 @@ partial class Studio {
   }
   mass=false;Refresh();
  }
- double A(Clip r){return Math.Max(r.limits[0],r.first-pre[Index("style")]);}
+ double A(Clip r){
+  var first=r.events!=null&&r.events.Length>0?r.events[0].ability_time??r.first:r.first;
+  return Math.Max(r.limits[0],first-pre[Index("style")]);
+ }
  double Z(Clip r){return Math.Min(r.limits[1],r.last+post[Index("style")]);}
  string Time(double t){return ((int)t/60).ToString("00")+":"+((int)t%60).ToString("00");}
  void Stats(){
@@ -286,7 +289,8 @@ partial class Studio {
   Text("heading").Text=a.Label+"    "+a.player+"     ·     "+a.id;
   Text("proofLabel").Text=a.live?Lang.T("实录证据    /    时间  ·  击杀者  ·  击杀栏"):Lang.T("回放证据    /    时间  ·  当前视角  ·  击杀栏");
   Text("filename").Text=Path.GetFileName(a.source)+"    /    "+a.RoundLabel+a.first_tc+"  —  "+a.last_tc;
-  Text("notice").Text=String.Join("    ",a.flags.Select(Lang.Flag))+"   "+a.Opinion;Text("notice").ToolTip=Text("notice").Text;
+  var note=a.events!=null&&a.events.Any(ev=>ev.ability_time.HasValue)?Lang.T("已保留大招交火，不额外计杀")+"    ":"";
+  Text("notice").Text=note+String.Join("    ",a.flags.Select(Lang.Flag))+"   "+a.Opinion;Text("notice").ToolTip=Text("notice").Text;
   try{N<Image>("poster").Source=Picture(Path.Combine(work,a.thumbnail));N<Image>("proof").Source=Picture(Path.Combine(work,a.evidence));}
   catch(Exception e){Status(e.Message);}
  }
@@ -300,7 +304,8 @@ partial class Studio {
  }
  void Jump(int n){
   if(busy||Current==null||Current.events==null||n>=Current.events.Length)return;
-  double t=SeekPoint(Current.events[n].time);
+  var ev=Current.events[n];
+  double t=SeekPoint(ev.ability_time??ev.time);
   if(t<0){Status(Lang.T("当前预览范围没有覆盖此击杀，请切换到首末杀连续"));return;}
   seek.Value=t;
   if(!playing)Play();

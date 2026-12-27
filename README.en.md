@@ -8,11 +8,13 @@ Turn VALORANT replays and live POV recordings into highlight reels on your PC. R
 
 ## Quick start
 
-1. Download **VALCUT-1.2.0-Windows-x64-Setup.exe** from Releases. The installer is unsigned. Check it against the published SHA-256 using Get-FileHash. Choose English or Simplified Chinese during setup. The app follows the Windows display language on first launch. Use **中文 / EN** in the top bar to switch and save your preference.
+1. Download **VALCUT-1.2.1-Windows-x64-Setup.exe** from Releases. The installer is unsigned. Check it against the published SHA-256 using Get-FileHash. Choose English or Simplified Chinese during setup. The app follows the Windows display language on first launch. Use **中文 / EN** in the top bar to switch and save your preference.
 2. Add one or more recordings or folders to the **Media bin**. Import stores paths and checkboxes only. Removing entries preserves your recordings. Folder scans use the top level only. Replays use the current POV label. Live footage uses the highlighted kill feed entry. If that is missing, choose **Live POV** and enter the exact kill feed name only for a single-player recording.
 3. Check the recordings to process and click **Detect kills** after choosing edit options. Only then does VALCUT create proxies and run OCR. Choose **Multi** for at least three kills by the same POV in one round of one file. Five kills get an ACE badge. **Every kill** includes singles, doubles and clips without a reliable score. **Both versions** creates two files from one selection.
 4. Eligible clips are preselected with duplicate checks. Inspect timestamps and evidence before confirming export. Play with Space, jump to a kill with 1–9 and move between clips with the arrow keys. Press A to keep or X to skip. **Select unique clips** selects eligible clips and removes suspected duplicates. Check names, rounds and cut points before confirming. A saved draft does not approve a render.
 5. Choose **Confirm & export MP4**. The default is 1080p60 with trimmed gaps. Choose **Continuous** for uninterrupted footage from first to last kill. Original and Recap are landscape, Vertical is portrait. Quality options are 1080p30, 1080p60 and 1440p60. The first audio track is encoded as AAC stereo. VALCUT prefers NVENC and can use CPU encoding.
+
+Destroying the Phoenix ultimate does not count as a kill. When a real kill follows within 6.1 seconds in the same POV and round, preview and export include the preceding fight. Run detection again for older projects. Existing drafts and exports stay unchanged.
 
 Recommended for Windows 10 or 11 x64 with .NET Framework 4.8 and the [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe). Python and FFmpeg are included. Preview support depends on Windows codecs. HUD changes, hidden names, duplicate names and partial footage can affect detection. Switching the app language does not change OCR, names, evidence or selected clips.
 

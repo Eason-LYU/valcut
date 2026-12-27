@@ -11,7 +11,7 @@
 本仓库只存应用源码和依赖文件清单。准备依赖有两种方法。
 
 - 下载同版本 Release 的安装程序，将其安装到本地。将该安装目录用作 --assets。构建脚本只取 dependencies.sha256 中列出的 runtime、tools、models 文件并逐一核验，不会读取用户数据目录。
-- 如发布页同时提供 VALCUT-runtime-1.2.0.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
+- 如发布页同时提供 VALCUT-runtime-1.2.1.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
 
 在克隆的源码根目录执行以下命令，按需替换路径。
 
@@ -39,7 +39,7 @@ Pop-Location
 
 ~~~powershell
 $dest = Join-Path $PWD 'build\test-install'
-Start-Process .\dist\VALCUT-1.2.0-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
+Start-Process .\dist\VALCUT-1.2.1-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
 & "$dest\run.cmd" doctor
 ~~~
 
@@ -61,7 +61,7 @@ $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
 ## 发布
 
-把源码仓库推送到选定的远端后，在 Releases 新建 v1.2.0，附上安装包及其 SHA-256 文件。开发依赖 ZIP 可作为单独的可选附件。普通用户只需要 Setup.exe。不要把含 8B 或 12B 权重的旧版便携包当成安装程序发布。
+把源码仓库推送到选定的远端后，在 Releases 新建 v1.2.1，附上安装包及其 SHA-256 文件。开发依赖 ZIP 可作为单独的可选附件。普通用户只需要 Setup.exe。不要把含 8B 或 12B 权重的旧版便携包当成安装程序发布。
 
 当前安装程序未使用代码签名证书。公开分发前请检查第三方声明、许可证、对应源码分发安排、签名和项目本身的授权方式。没有收到项目所有者的开源许可选择，本仓库未自行指定开源许可证。
 

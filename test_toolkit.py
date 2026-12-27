@@ -2,7 +2,7 @@ import tempfile,unittest
 import os
 from unittest.mock import patch
 from media import Path,ROOT,load,save,fingerprint,checkpoint,ProxyBatch,previous_scans
-from review import groups,approve,validate,revision,timeline
+from review import reconcile,windows,groups,approve,validate,revision,timeline
 from render import render
 from vlm import request,verify,retry_marker,focus_candidate
 from backends import local_config,model_files
@@ -61,6 +61,51 @@ class Rules(unittest.TestCase):
                 self.assertEqual(review['result']['verdict'],'matched' if read=='Alice' else 'uncertain')
                 self.assertEqual(result['readings'],[['Alice','IV']])
                 self.assertEqual(row['events'][0]['killer'],'Alice')
+
+class AbilityTiming(unittest.TestCase):
+    def detect(self,*kills,views=(),ability=None):
+        import numpy as np
+        # Use the real feed icon in a synthetic strip. All following strips are blank.
+        mask=np.load(ROOT/'models'/'ability.npy',allow_pickle=False)
+        h,w=mask.shape
+        strip=np.zeros((h+2,w+10,3),np.uint8)
+        marked=strip.copy()
+        marked[1:1+h,5:5+w]=(mask.astype(np.uint8)+155)[:,:,None]
+        events=[dict(e,row=0) for e in [ability or event(8.5),*kills]]
+        with patch('review.cv.VideoCapture'),patch('review.frame_at',side_effect=[marked]+[strip]*len(kills)):
+            return reconcile(dict(events=events,views=views),dict(proxy='test',rate=4),ROOT,
+                             dict(feed=[0,0,w+10,h+2,h+2,1]))['events']
+
+    def test_ultimate_is_not_a_kill(self):
+        self.assertEqual(self.detect(),[])
+        self.assertEqual(count(*self.detect(event(11),event(13))),[])
+
+    def test_full_fight_and_correct_ace(self):
+        hits=self.detect(*(event(t) for t in [11,13,20.5,23.25,33]))
+        self.assertEqual(count(*hits),[5])
+        self.assertEqual(hits[0]['time'],11)
+        self.assertEqual(hits[0]['ability_time'],8.5)
+        self.assertFalse(any('ability_time' in e for e in hits[1:]))
+        row=dict(id='A',selected=True,score='4-2',player='Alice',source='demo',events=hits,
+                 first=11,last=33,kills=len(hits),ace=True,limits=[0,65])
+        cfg=load(ROOT/'config.json')
+        for mode in ('every','multi'):
+            for cut,start in [('smart',6),('continuous',5.5)]:
+                segments=timeline([row],'clean',dict(cfg,mode=mode,cut=cut))['segments']
+                self.assertEqual(segments[0]['start'],start)
+                self.assertTrue(all(s['kills']==5 and s['ace'] for s in segments))
+
+    def test_no_carry_across_gaps_rounds_or_spectator_changes(self):
+        for kill in [event(15),event(11,'Bob'),event(11,score='5-2'),event(11,score='')]:
+            self.assertNotIn('ability_time',self.detect(kill)[0])
+        self.assertNotIn('ability_time',self.detect(event(11),views=[(9,'Bob'),(10,'Alice')])[0])
+        self.assertNotIn('ability_time',self.detect(event(11),ability=event(8.5,mine=False))[-1])
+
+    def test_mid_round_fight_and_boundary(self):
+        kills=[event(3),*self.detect(event(11))]
+        p=dict(pre=3,post=2.5)
+        self.assertEqual(len(windows(dict(events=kills,limits=[0,20]),'smart',p)),1)
+        self.assertEqual(windows(dict(events=kills[1:],limits=[7,20]),'smart',p)[0][0],7)
 
 class Approval(unittest.TestCase):
     def setUp(self):

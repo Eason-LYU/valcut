@@ -6,17 +6,17 @@ Unicode true
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\POVStudio"
 !define APP "VALCUT"
 Name "VALCUT"
-OutFile "dist\VALCUT-1.2.0-Windows-x64-Setup.exe"
+OutFile "dist\VALCUT-1.2.1-Windows-x64-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\VALCUT"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor lzma
 SetCompressorDictSize 16
-BrandingText "VALCUT   /   1.2.0"
-VIProductVersion "1.2.0.0"
+BrandingText "VALCUT   /   1.2.1"
+VIProductVersion "1.2.1.0"
 VIAddVersionKey "ProductName" "VALCUT"
 VIAddVersionKey "FileDescription" "VALCUT Setup"
-VIAddVersionKey "FileVersion" "1.2.0"
+VIAddVersionKey "FileVersion" "1.2.1"
 VIAddVersionKey "LegalCopyright" "VALCUT contributors"
 !define MUI_ICON "studio.ico"
 !define MUI_UNICON "studio.ico"
@@ -89,7 +89,7 @@ Section
     CreateShortcut "$SMPROGRAMS\VALCUT.lnk" "$INSTDIR\VALCUT.exe"
     CreateShortcut "$DESKTOP\VALCUT.lnk" "$INSTDIR\VALCUT.exe"
     WriteRegStr HKCU "${KEY}" "DisplayName" "VALCUT"
-    WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.2.0"
+    WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.2.1"
     WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\VALCUT.exe"
     WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

@@ -10,6 +10,19 @@ def tc(seconds):
     ms=round(seconds*1000)
     return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02}.{ms%1000:03}'
 
+FIGHT_GAP = 6.1
+
+def same_view(last,e,views):
+    from difflib import SequenceMatcher
+    return similar(last['pov'],e['pov']) and not any(
+        last['time']<t<e['time'] and not similar(last['pov'],v)
+        and not norm(last['pov']).startswith(norm(v))
+        and SequenceMatcher(None,norm(last['pov']),norm(v)).ratio()<.70
+        for t,v in views)
+
+def lead(event):
+    return event.get('ability_time',event['time'])
+
 def groups(data,minimum=3):
     batch=[]
     for e in data['events']:
@@ -17,12 +30,7 @@ def groups(data,minimum=3):
             continue
         if batch:
             last=batch[-1]
-            from difflib import SequenceMatcher
-            changed=any(last['time']<t<e['time'] and not similar(last['pov'],v)
-                        and not norm(last['pov']).startswith(norm(v))
-                        and SequenceMatcher(None,norm(last['pov']),norm(v)).ratio()<.70
-                        for t,v in data['views'])
-            if (not similar(last['pov'],e['pov']) or changed or
+            if (not same_view(last,e,data['views']) or
                 last['score']!=e['score'] or e['time']-batch[0]['time']>160 or
                 not e['score']):
                 if len(batch)>=minimum:
@@ -113,6 +121,7 @@ def reconcile(data,rec,work,hud):
     cap=None
     events=[]
     previous=None
+    ability=None
     try:
         for e in data['events']:
             if not e['mine']:
@@ -125,6 +134,8 @@ def reconcile(data,rec,work,hud):
             if mask is not None and h>=mask.shape[0]:
                 gray=cv.subtract(cv.cvtColor(line,cv.COLOR_BGR2GRAY),155)
                 if cv.minMaxLoc(cv.matchTemplate(gray,mask,cv.TM_CCOEFF_NORMED))[1]>.76:
+                    # Keep the fight for timing only. It must never enter kill evidence.
+                    ability=e
                     continue
             if previous and similar(e['pov'],previous['pov']) and e['score']!=previous['score'] and e['time']-previous['time']<4:
                 # Require a matching portrait AND previous weapon/name still on screen.
@@ -133,6 +144,11 @@ def reconcile(data,rec,work,hud):
                     if cv.matchTemplate(patch,old,cv.TM_CCOEFF_NORMED)[0,0]>.78:
                         e=dict(e,raw_score=e['score'],score=previous['score'])
                         break
+            if (ability and e['score'] and e['score']==ability['score']
+                    and 0<e['time']-ability['time']<=FIGHT_GAP
+                    and same_view(ability,e,data['views'])):
+                e=dict(e,ability_time=ability['time'])
+            ability=None
             previous=e
             old=line.copy()
             events.append(e)
@@ -185,8 +201,8 @@ def build(records,results,work,cfg):
                         short.append('疑似不完整，优先核对 '+other)
                     break
             conf=min(e['confidence'] for e in batch)
-            left=max(0, (batches[k-1][-1]['seen']+first)/2 if k else 0)
-            right=min(rec['duration'],(batch[-1]['seen']+batches[k+1][0]['time'])/2 if k+1<len(batches) else rec['duration'])
+            left=max(0, (batches[k-1][-1]['seen']+lead(batch[0]))/2 if k else 0)
+            right=min(rec['duration'],(batch[-1]['seen']+lead(batches[k+1][0]))/2 if k+1<len(batches) else rec['duration'])
             row=dict(id=ident,source=rec['source'],key=rec['key'],proxy=rec['proxy'],rate=rec['rate'],live=bool(batch[0].get('live')),
                      player=batch[0]['pov'],score=score,kills=count,ace=count==5,
                      first=first,last=last,first_tc=tc(first),last_tc=tc(last),duration=rec['duration'],
@@ -209,17 +225,17 @@ def windows(r,cut,p):
     left,right=r['limits']
     events=r['events']
     if cut=='continuous':
-        return [[max(left,r['first']-p['pre']),min(right,max(r['last']+p['post'],events[-1]['seen']+.25))]]
+        return [[max(left,lead(events[0])-p['pre']),min(right,max(r['last']+p['post'],events[-1]['seen']+.25))]]
     clusters=[]
     for e in events:
-        if not clusters or e['time']-clusters[-1][-1]['time']>6.1:
+        if not clusters or lead(e)-clusters[-1][-1]['time']>FIGHT_GAP:
             clusters.append([])
         clusters[-1].append(e)
     cuts=[]
     for i,g in enumerate(clusters):
         pre=2.5 if i==0 else 1.9
         post=2.0 if i==len(clusters)-1 else 1.45
-        start=max(left,g[0]['time']-min(pre,p['pre']))
+        start=max(left,lead(g[0])-min(pre,p['pre']))
         end=min(right,max(g[-1]['time']+min(post,p['post']),g[-1]['seen']+.55))
         if cuts and start-cuts[-1][1]<.75:
             cuts[-1][1]=end
@@ -264,7 +280,7 @@ def publish(work,rows):
         label='ACE · 5K' if r['ace'] else str(r['kills'])+'K'
         name=esc(Path(r['source']).name)
         link=esc(Path(r['source']).as_uri())
-        start=max(0,r['first']-3)
+        start=max(r.get('limits',[0])[0],lead(r['events'][0])-3 if r.get('events') else r['first']-3)
         end=min(r['duration'],r['last']+2.5)
         banners=r.get('banners',[])
         flags=esc('　'.join(r['flags']+banners))
