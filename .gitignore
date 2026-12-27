@@ -27,3 +27,7 @@ model-location.txt
 installed.flag
 
 language.txt
+preferences.json
+library.json
+library-active.flag
+/logs/

@@ -8,6 +8,29 @@ from vlm import verify
 from backends import local_config,model_files
 from media import data_root,user_config
 
+def scan_paths(source, manifest, include_edits=False):
+    if manifest is not None:
+        entries=load(manifest)
+        if not isinstance(entries,list) or not entries:
+            raise ValueError(tr('请勾选至少一段录像'))
+        paths=[]
+        seen=set()
+        for name in entries:
+            if not isinstance(name,str) or not Path(name).is_absolute():
+                raise ValueError(tr('素材清单必须包含完整的录像路径'))
+            p=Path(name).resolve()
+            if not p.is_file() or p.suffix.lower() not in ('.mp4','.webm'):
+                raise ValueError(tr('录像缺失或格式不支持  {}',p))
+            if p not in seen:
+                paths.append(p)
+                seen.add(p)
+        return paths
+    paths=inputs(source)
+    if source.is_dir() and not include_edits:
+        originals={p.stem.lower() for p in paths}
+        paths=[p for p in paths if not any(p.stem.lower().endswith(k) and p.stem[:-len(k)].lower() in originals for k in ['逐个','逐杀','多杀','-every','-multi'])]
+    return paths
+
 def main():
     p=argparse.ArgumentParser(description=tr('瓦片 VALCUT · 本地无畏契约集锦'))
     p.add_argument('--config',type=Path,default=user_config())
@@ -15,7 +38,9 @@ def main():
     commands=p.add_subparsers(dest='command',required=True)
     commands.add_parser('doctor')
     scan=commands.add_parser('scan',help=tr('生成代理和候选，不自动批准'))
-    scan.add_argument('source',type=Path)
+    source=scan.add_mutually_exclusive_group(required=True)
+    source.add_argument('source',type=Path,nargs='?')
+    source.add_argument('--sources-file',type=Path,help=tr('按顺序处理 JSON 清单中选中的录像'))
     scan.add_argument('--player',help=tr('仅在没有回放视角名且整段为同一玩家时填写'))
     scan.add_argument('--refresh',action='store_true')
     scan.add_argument('--workers',type=int,choices=[1,2,3],help=tr('并行制作分析代理的进程上限'))
@@ -57,13 +82,10 @@ def main():
         if args.player:cfg['fixed_player']=args.player.strip()
         start=time.perf_counter()
         if not 2<=cfg['fps']<=12:raise ValueError(tr('代理帧率应在 2 到 12 之间'))
-        paths=inputs(args.source)
+        paths=scan_paths(args.source,args.sources_file,args.include_edits)
         if work in [p.parent for p in paths]:raise ValueError(tr('工作目录请与原片目录分开'))
         if (work/'approved.json').exists():
             raise ValueError(tr('已有审核记录，请用 --work 指定新目录，以保护时间轴'))
-        if not args.include_edits and args.source.is_dir():
-            originals={p.stem for p in paths}
-            paths=[p for p in paths if not any(p.stem.endswith(k) and p.stem[:-len(k)] in originals for k in ['逐个','逐杀','多杀','-every','-multi'])]
         prior={} if args.refresh else previous_scans(work,paths,cfg['fps'])
         batch=ProxyBatch(paths,work,cfg['fps'],args.workers or cfg.get('proxy_workers',2),prior)
         data=detect_all(batch,work,cfg,args.refresh)

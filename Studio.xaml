@@ -23,10 +23,10 @@ Title="VALCUT   ·   无畏契约集锦" Width="1270" Height="850" MinWidth="101
   <Button Name="language" Padding="11,8" Content="EN" Background="#203D4B" Foreground="White" Margin="0,0,16,0"/>
   <TextBlock Text="固定视角名" Foreground="#C2D6DE" VerticalAlignment="Center"/>
   <TextBox Name="player" Width="124" VerticalContentAlignment="Center" Padding="7,2" Background="#203D4B" Foreground="White" CaretBrush="White" BorderBrush="#52707D" Margin="7,0,14,0" ToolTip="回放请留空，自动读取左下角视角名。仅在整段都是你本人、没有视角名的第一人称录像里填写击杀栏名字。"/>
-  <Button Name="models" Content="模型管理" Foreground="#8DF0D4" Background="#203D4B" Margin="0,0,10,0" ToolTip="可选下载 Qwen 或 Gemma。无需大模型即可扫描和导出。"/>
+  <Button Name="models" Content="设置" Foreground="#8DF0D4" Background="#203D4B" Margin="0,0,10,0" ToolTip="模型、保存位置、日志与版本"/>
   <Button Name="open" Content="打开项目" Foreground="White" Background="#294452"/>
   <Button Name="file" Content="导入录像" Margin="10,0" Foreground="White" Background="#294452"/>
-  <Button Name="folder" Content="扫描文件夹" Background="#64E1BC"/>
+  <Button Name="folder" Content="添加文件夹" Background="#64E1BC"/>
  </StackPanel>
  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
  <Path Fill="#64E1BC" Data="M0,1 L11,1 L20,16 L14,26 Z M17,1 L32,1 L23,16 Z" VerticalAlignment="Center"/>
@@ -36,17 +36,60 @@ Title="VALCUT   ·   无畏契约集锦" Width="1270" Height="850" MinWidth="101
 </DockPanel></Border>
 <Border Grid.Row="1" Background="White" Padding="24,0">
 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Button Name="libraryTab" Content="素材箱" Padding="15,7" Margin="0,0,4,0"/>
+<Button Name="reviewTab" Content="片段审核" Padding="15,7" Margin="0,0,20,0"/>
 <TextBlock Text="录像" VerticalAlignment="Center" Margin="0,0,10,0"/>
 <ComboBox Name="inputMode" Width="115" Height="32" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem>自动识别</ComboBoxItem><ComboBoxItem>回放录像</ComboBoxItem><ComboBoxItem>游戏实录</ComboBoxItem></ComboBox>
-<TextBlock Text="选片" VerticalAlignment="Center" Margin="24,0,10,0"/>
+<TextBlock Text="选片" VerticalAlignment="Center" Margin="14,0,8,0"/>
 <ComboBox Name="mode" Width="161" Height="32" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem>多杀 · 单回合 ≥3</ComboBoxItem><ComboBoxItem>逐杀 · 含单杀双杀</ComboBoxItem><ComboBoxItem>双版本 · 各导出一条</ComboBoxItem></ComboBox>
-<TextBlock Text="节奏" VerticalAlignment="Center" Margin="24,0,10,0"/>
+<TextBlock Text="节奏" VerticalAlignment="Center" Margin="14,0,8,0"/>
 <ComboBox Name="cut" Width="126" Height="32" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem>精剪空档</ComboBoxItem><ComboBoxItem>首末杀连续</ComboBoxItem></ComboBox>
-<TextBlock Text="画质" VerticalAlignment="Center" Margin="24,0,10,0"/>
-<ComboBox Name="quality" Width="185" Height="32" VerticalContentAlignment="Center" SelectedIndex="1"><ComboBoxItem>轻量 · 1080p30</ComboBoxItem><ComboBoxItem>标准 · 1080p60</ComboBoxItem><ComboBoxItem>高清 · 1440p60</ComboBoxItem></ComboBox>
-<CheckBox Name="focusReview" Content="仅复核疑点与 ACE" VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="28,0,0,0" ToolTip="只复核已选中有提示、置信度低于 90%、相邻击杀不超过 0.75 秒、模型分歧或五杀以上的候选。不改变导出勾选。"/>
+<TextBlock Text="画质" VerticalAlignment="Center" Margin="14,0,8,0"/>
+<ComboBox Name="quality" Width="163" Height="32" VerticalContentAlignment="Center" SelectedIndex="1"><ComboBoxItem>轻量 · 1080p30</ComboBoxItem><ComboBoxItem>标准 · 1080p60</ComboBoxItem><ComboBoxItem>高清 · 1440p60</ComboBoxItem></ComboBox>
+<ComboBox Name="style" Width="144" Margin="14,0,0,0" Height="32" SelectedIndex="0" VerticalContentAlignment="Center"><ComboBoxItem>原声复盘 16:9</ComboBoxItem><ComboBoxItem>竖屏精选 9:16</ComboBoxItem><ComboBoxItem>赛事回顾 16:9</ComboBoxItem></ComboBox>
+
 </StackPanel></Border>
-<Grid Grid.Row="2" Margin="18,12">
+<Border Name="library" Grid.Row="2" Margin="18,12" Background="White" CornerRadius="10" Padding="24,18">
+ <Grid>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,15">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+    <Button Name="allMedia" Content="全选" Padding="14,7"/>
+    <Button Name="noneMedia" Content="取消全选" Padding="14,7" Margin="8,0,0,0"/>
+    <Button Name="removeMedia" Content="移除勾选" Padding="14,7" Margin="8,0,0,0" Background="#FFECE8" Foreground="#9D4037" ToolTip="仅从素材箱移除，保留原始录像"/>
+   </StackPanel>
+   <StackPanel>
+    <TextBlock Text="素材箱" FontSize="23" FontWeight="Bold"/>
+    <TextBlock Text="导入只记录文件位置。勾选素材，选好剪辑方式，再点击「开始识别」。" Margin="0,5,0,0" Foreground="#536F80"/>
+   </StackPanel>
+  </DockPanel>
+  <Border Grid.Row="1" Background="#EDF4F5" CornerRadius="5" Padding="14,9">
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="120"/><ColumnDefinition Width="130"/></Grid.ColumnDefinitions>
+    <TextBlock Grid.Column="1" Text="录像名称"/><TextBlock Grid.Column="2" Text="所在文件夹"/><TextBlock Grid.Column="3" Text="大小"/><TextBlock Grid.Column="4" Text="操作"/>
+   </Grid>
+  </Border>
+  <ListBox Name="media" Grid.Row="2" Margin="0,6" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+   <ListBox.ItemTemplate><DataTemplate>
+    <Grid Margin="4,1">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="120"/><ColumnDefinition Width="114"/></Grid.ColumnDefinitions>
+     <CheckBox IsChecked="{Binding Pick,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center"/>
+     <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip="{Binding FilePath}" Margin="0,0,14,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+     <TextBlock Grid.Column="2" Text="{Binding Folder}" ToolTip="{Binding FilePath}" Margin="0,0,14,0" Foreground="#59717D" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+     <TextBlock Grid.Column="3" Text="{Binding Size}" VerticalAlignment="Center"/>
+     <Button Grid.Column="4" Content="{Binding Preview}" Padding="8,5" Tag="{Binding FilePath}" HorizontalAlignment="Left"/>
+    </Grid>
+   </DataTemplate></ListBox.ItemTemplate>
+  </ListBox>
+  <StackPanel Name="noMedia" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+   <Path Fill="#13856D" Data="M0,5 L16,5 L23,12 L52,12 L52,17 L12,17 L4,45 L0,45 Z M14,20 L62,20 L54,46 L7,46 Z" HorizontalAlignment="Center"/>
+   <TextBlock Text="拖入录像或文件夹" HorizontalAlignment="Center" FontSize="22" FontWeight="SemiBold" Margin="0,15,0,8"/>
+   <TextBlock Text="支持多选 MP4 和 WebM，导入后不会自动扫描" HorizontalAlignment="Center" Foreground="#607785"/>
+   <Button Name="addMedia" Content="选择录像" HorizontalAlignment="Center" Margin="0,20,0,0" Background="#D8F3EB" Foreground="#116D59"/>
+  </StackPanel>
+  <TextBlock Grid.Row="3" Text="可分多次添加。取消勾选的素材不会参与本次识别。" Foreground="#59717D" Margin="0,10,0,0"/>
+ </Grid>
+</Border>
+<Grid Name="reviewPanel" Grid.Row="2" Margin="18,12" Visibility="Collapsed">
  <Grid.ColumnDefinitions><ColumnDefinition Width="342"/><ColumnDefinition Width="15"/><ColumnDefinition/></Grid.ColumnDefinitions>
  <Border Background="White" CornerRadius="10" Padding="14">
  <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -78,8 +121,8 @@ Title="VALCUT   ·   无畏契约集锦" Width="1270" Height="850" MinWidth="101
  <Image Name="poster" Stretch="Uniform"/>
  <StackPanel Name="empty" VerticalAlignment="Center" HorizontalAlignment="Center">
  <Path Data="M3 0 L3 40 L37 20 Z" Fill="#59D9B4" HorizontalAlignment="Center" Margin="0,0,0,18"/>
- <TextBlock Text="把录像或文件夹拖到这里" Foreground="White" FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center"/>
- <TextBlock Text="直接扫描并导出  ·  需要 AI 复核时，在右上方下载模型" FontSize="14" Foreground="#B0C8D1" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+ <TextBlock Name="emptyTitle" Text="把录像或文件夹拖到这里" Foreground="White" FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+ <TextBlock Name="emptyHelp" Text="先加入素材箱，勾选后再识别" FontSize="14" Foreground="#B0C8D1" HorizontalAlignment="Center" Margin="0,10,0,0"/>
  </StackPanel>
  </Grid></Border>
  <Grid Grid.Row="2" Margin="0,10,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition/><ColumnDefinition Width="129"/></Grid.ColumnDefinitions>
@@ -100,11 +143,15 @@ Title="VALCUT   ·   无畏契约集锦" Width="1270" Height="850" MinWidth="101
 </Grid>
 <Border Grid.Row="3" Background="White" Padding="22,12,22,14">
 <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-<DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+<DockPanel Name="libraryActions">
+ <Button Name="scan" DockPanel.Dock="Right" Content="开始识别" Foreground="White" Background="#087A66" Padding="26,11"/>
+ <TextBlock Name="mediaCount" FontWeight="Bold" FontSize="17" VerticalAlignment="Center"/>
+</DockPanel>
+<DockPanel Name="reviewActions" Visibility="Collapsed"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
 <Button Name="files" Content="项目目录" Margin="0,0,8,0"/>
-<ComboBox Name="backend" Width="158" SelectedIndex="0" VerticalContentAlignment="Center" ToolTip="只在点击复核时加载模型。扫描和导出都不需要加载。"><ComboBoxItem>本地 · Qwen 8B</ComboBoxItem><ComboBoxItem>本地 · Gemma 12B</ComboBoxItem><ComboBoxItem>Flash API</ComboBoxItem></ComboBox>
+<TextBlock Name="activeModelText" VerticalAlignment="Center" Foreground="#536F80" Margin="8,0"/>
 <Button Name="verify" Content="复核已选" Margin="6,0,18,0" ToolTip="复用本项目相同模型的相同证据。按住 Shift 点击可强制重读。"/>
-<ComboBox Name="style" Width="157" SelectedIndex="0" VerticalContentAlignment="Center"><ComboBoxItem>原声复盘 16:9</ComboBoxItem><ComboBoxItem>竖屏精选 9:16</ComboBoxItem><ComboBoxItem>赛事回顾 16:9</ComboBoxItem></ComboBox>
+
 <Button Name="export" Content="确认并导出 MP4" Margin="10,0,0,0" Padding="20,10" Foreground="White" Background="#087A66"/>
 </StackPanel><TextBlock Name="picked" Text="已选 0 组" VerticalAlignment="Center" FontWeight="Bold" FontSize="17"/></DockPanel>
 <Grid Grid.Row="1" Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="230"/></Grid.ColumnDefinitions>

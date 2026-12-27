@@ -46,6 +46,7 @@ partial class Studio {
   return spec.files.All(f=>Bytes(FileFor(spec,f))==Convert.ToInt64(f[1]));
  }
  void RefreshModels(){
+  M<Button>("checkUpdate").IsEnabled=M<Button>("fetchUpdate").IsEnabled=M<Button>("installUpdate").IsEnabled=activeModel==null&&updating==null;
   foreach(string key in catalog.Keys){
    var spec=catalog[key];
    var button=M<Button>(key);
@@ -55,7 +56,7 @@ partial class Studio {
    button.IsEnabled=activeModel==null||activeModel==key;
    M<TextBlock>(key+"Status").Text=activeModel==key?Lang.T("处理中"):ok?Lang.T("已安装，可离线复核"):bytes>0?Lang.T("已保存 ")+(bytes/1e9).ToString("0.00")+" GB":Lang.T("未安装");
   }
-  M<Button>("done").IsEnabled=M<Button>("location").IsEnabled=activeModel==null;
+  M<Button>("storeChange").IsEnabled=M<Button>("done").IsEnabled=M<Button>("location").IsEnabled=activeModel==null;
   M<TextBlock>("storage").Text=Lang.T("保存到  ")+store;
   M<TextBlock>("storage").ToolTip=store;
  }
@@ -96,7 +97,7 @@ partial class Studio {
     await Task.Run(()=>p.WaitForExit());
     string err=(await errors).Trim();
     if(p.ExitCode==0&&IsReady(key)){
-     N<ComboBox>("backend").SelectedIndex=key=="gemma"?1:0;
+     M<ComboBox>("backend").SelectedIndex=key=="gemma"?1:0;
      Notice(Lang.T("校验通过。已选中 ")+catalog[key].name+Lang.T("，返回后点击「复核已选」即可使用。"));
     }else if(File.Exists(stopFile))Notice(Lang.T("下载已暂停。点击「继续下载」可恢复。"));
     else Notice(err.Length>0?err:Lang.T("下载未完成，请检查磁盘和网络。"));
@@ -110,6 +111,7 @@ partial class Studio {
  void CreateModelsWindow(){
   using(var reader=File.OpenRead(Path.Combine(root,"Models.xaml")))dialog=(Window)XamlReader.Load(reader);
   Lang.Bind(dialog)();
+  InitPreferences();InitUpdates();
   foreach(var name in new[]{"qwen","gemma"}){
    string key=name;M<Button>(key).Click+=(s,e)=>Download(key);
   }
@@ -120,25 +122,36 @@ partial class Studio {
     if(d.ShowDialog()!=Forms.DialogResult.OK)return;
     try{
      File.WriteAllText(Path.Combine(home,"model-location.txt"),d.SelectedPath);
-     store=d.SelectedPath;
+     store=d.SelectedPath;UpdateFolders();
      M<ProgressBar>("meter").Value=0;RefreshModels();Notice(Lang.T("目录已切换。原有文件未移动，切回原目录即可继续使用。"));
     }catch(Exception ex){Notice(ex.Message);}
    }
   };
-  dialog.Closing+=(s,e)=>{if(activeModel!=null){e.Cancel=true;PauseDownload();}};
+  dialog.Closing+=(s,e)=>{if(updating!=null){e.Cancel=true;updating.Cancel();}else if(activeModel!=null){e.Cancel=true;PauseDownload();}};
   RefreshModels();
-  Notice(Lang.T("支持暂停和断点续传。安装成功后，可在主窗口底部切换模型。"));
+  Notice(Lang.T("支持暂停和断点续传。选择已有模型目录可直接复用。"));
  }
  void ShowModels(){
   if(busy)return;
-  Pause();CreateModelsWindow();dialog.Owner=w;dialog.ShowDialog();
+  Pause();CreateModelsWindow();dialog.Owner=w;
+  dialog.MaxHeight=SystemParameters.WorkArea.Height;
+  dialog.MaxWidth=SystemParameters.WorkArea.Width;
+  double scale=Math.Min(1,Math.Min((dialog.MaxHeight-42)/610,(dialog.MaxWidth-20)/728));
+  ((FrameworkElement)dialog.Content).LayoutTransform=new ScaleTransform(scale,scale);
+  dialog.ShowDialog();
  }
  void TestModels(string file){
   CreateModelsWindow();
+  for(int i=0;i<4;i++){
+   M<TabControl>("prefsTabs").SelectedIndex=i;
+   SaveSettingsImage(i==0?file:file+"."+i+".png");
+  }
+ }
+ void SaveSettingsImage(string file){
   var content=(FrameworkElement)dialog.Content;
-  var size=new Size(658,518);
+  var size=new Size(728,610);
   content.Measure(size);content.Arrange(new Rect(size));content.UpdateLayout();
-  var bmp=new RenderTargetBitmap(658,518,96,96,PixelFormats.Pbgra32);
+  var bmp=new RenderTargetBitmap(728,610,96,96,PixelFormats.Pbgra32);
   bmp.Render(content);
   var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
   using(var f=File.Create(file))png.Save(f);

@@ -107,7 +107,8 @@ def active_crop(path,meta):
 
 def previous_scans(work,paths,fps):
     """Index only completed sibling desktop projects by source fingerprint."""
-    if work.parent.resolve()!=(data_root()/'projects').resolve():return {}
+    root=Path(os.environ.get('VALCUT_PROJECTS') or data_root()/'projects').resolve()
+    if work.parent.resolve()!=root:return {}
     indices={}
     wanted={fingerprint(p) for p in paths}
     if not work.parent.is_dir():return {}

@@ -8,19 +8,25 @@ Turn VALORANT replays and live POV recordings into highlight reels on your PC. R
 
 ## Quick start
 
-1. Download **VALCUT-1.1.0-Windows-x64-Setup.exe** from Releases. The installer is unsigned. Check it against the published SHA-256 using Get-FileHash. Choose English or Simplified Chinese during setup. The app follows the Windows display language on first launch. Use **中文 / EN** in the top bar to switch and save your preference.
-2. Drop an MP4, WebM or folder into VALCUT. Folder scans use the top level only. Replays use the current POV label. Live footage uses the highlighted kill feed entry. If that is missing, choose **Live POV** and enter the exact kill feed name only for a single-player recording.
-3. Choose **Multi** for at least three kills by the same POV in one round of one file. Five kills get an ACE badge. **Every kill** includes singles, doubles and clips without a reliable score. **Both versions** creates two files from one selection.
-4. Play with Space, jump to a kill with 1–9 and move between clips with the arrow keys. Press A to keep or X to skip. **Select unique clips** selects eligible clips and removes suspected duplicates. Check names, rounds and cut points before confirming. A saved draft does not approve a render.
+1. Download **VALCUT-1.2.0-Windows-x64-Setup.exe** from Releases. The installer is unsigned. Check it against the published SHA-256 using Get-FileHash. Choose English or Simplified Chinese during setup. The app follows the Windows display language on first launch. Use **中文 / EN** in the top bar to switch and save your preference.
+2. Add one or more recordings or folders to the **Media bin**. Import stores paths and checkboxes only. Removing entries preserves your recordings. Folder scans use the top level only. Replays use the current POV label. Live footage uses the highlighted kill feed entry. If that is missing, choose **Live POV** and enter the exact kill feed name only for a single-player recording.
+3. Check the recordings to process and click **Detect kills** after choosing edit options. Only then does VALCUT create proxies and run OCR. Choose **Multi** for at least three kills by the same POV in one round of one file. Five kills get an ACE badge. **Every kill** includes singles, doubles and clips without a reliable score. **Both versions** creates two files from one selection.
+4. Eligible clips are preselected with duplicate checks. Inspect timestamps and evidence before confirming export. Play with Space, jump to a kill with 1–9 and move between clips with the arrow keys. Press A to keep or X to skip. **Select unique clips** selects eligible clips and removes suspected duplicates. Check names, rounds and cut points before confirming. A saved draft does not approve a render.
 5. Choose **Confirm & export MP4**. The default is 1080p60 with trimmed gaps. Choose **Continuous** for uninterrupted footage from first to last kill. Original and Recap are landscape, Vertical is portrait. Quality options are 1080p30, 1080p60 and 1440p60. The first audio track is encoded as AAC stereo. VALCUT prefers NVENC and can use CPU encoding.
 
 Recommended for Windows 10 or 11 x64 with .NET Framework 4.8 and the [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe). Python and FFmpeg are included. Preview support depends on Windows codecs. HUD changes, hidden names, duplicate names and partial footage can affect detection. Switching the app language does not change OCR, names, evidence or selected clips.
 
 ## Optional AI review
 
-Local OCR, HUD detection and timing rules handle scanning and editing. PP-OCRv5 Mobile is included. Use **Models** to download Qwen3-VL 8B Q4 (6.19 GB) or Gemma 4 12B Q4 (7.30 GB) on demand from ModelScope. Pause and resume downloads or verify files with SHA-256. Changing the storage folder leaves existing files in place.
+Local OCR, HUD detection and timing rules handle scanning and editing. PP-OCRv5 Mobile is included. Use **Settings → Models & review** to download Qwen3-VL 8B Q4 (6.19 GB) or Gemma 4 12B Q4 (7.30 GB) on demand from ModelScope. Pause and resume downloads or verify files with SHA-256. Changing the storage folder leaves existing files in place.
 
 **Review selected** loads the chosen model for a second reading of candidate evidence. It cannot approve clips, edit evidence or change cuts. Use **Review flags & ACEs only** for uncertain, rapid or flagged kills and 5K+ clips. Identical results are cached. Shift-click for a fresh local reading. Skip this step when VRAM is limited.
+
+## Settings
+
+Settings shows the app version and review preferences. Flash selection is session-only. In Storage, choose folders for new projects and proxies, exported videos and existing models. Existing files stay in place. The Task log tab shows the latest 150 task results and times. Logging can be disabled. The media bin and preferences are stored in library.json and preferences.json in the user data folder.
+
+Use **Settings → App updates** to check stable GitHub releases manually. Choose a folder to download a newer installer. After SHA-256 verification, choose **Quit and install** when ready. Unsigned installers use a digest from the same release, which does not authenticate the publisher. There is no startup check or automatic installation.
 
 ## Projects and privacy
 
@@ -40,6 +46,6 @@ Run in PowerShell from the installation folder. Replace the sample ID with a rea
 .\run.cmd --work D:\Review render D:\Exports\VALCUT.mp4
 ~~~
 
-Options include every or multi, clean / vertical / recap, compact / standard / high and smart / continuous. Scanning supports --workers 1, 2 or 3. Review also supports --local gemma, --focus and --force. After approval, edit timeline.json before rendering. The validation step checks that every approved kill is covered. A desktop export rebuilds the timeline from the current selection.
+Options include every or multi, clean / vertical / recap, compact / standard / high and smart / continuous. Use scan --sources-file files.json with a JSON array of absolute paths to scan selected recordings. Scanning supports --workers 1, 2 or 3. Review also supports --local gemma, --focus and --force. After approval, edit timeline.json before rendering. The validation step checks that every approved kill is covered. A desktop export rebuilds the timeline from the current selection.
 
 See [build instructions](BUILD.md#english) and [third-party notices](THIRD-PARTY.md). VALCUT is an independent tool unaffiliated with Riot Games.

@@ -9,8 +9,8 @@ using System.Windows;
 using System.Windows.Controls;
 
 [assembly:System.Reflection.AssemblyProduct("VALCUT")]
-[assembly:System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.2.0.0")]
 
 static class Lang {
  static Dictionary<string,string> labels;
@@ -56,6 +56,11 @@ static class Lang {
    if(labels.ContainsKey(original))actions.Add(()=>text.Text=T(original));
    return;
   }
+  var tab=node as TabItem;
+  if(tab!=null&&tab.Header is string){
+   string caption=(string)tab.Header;
+   actions.Add(()=>tab.Header=T(caption));
+  }
   var control=node as ContentControl;
   if(control!=null&&control.Content is string){
    string original=(string)control.Content;
@@ -90,7 +95,7 @@ partial class Studio {
   try{Lang.Switch(!testMode);}catch(Exception ex){error=ex.Message;}
   translate();
   B("language").Content=Lang.Code=="zh"?"EN":"中文";
-  if(customModel)((ComboBoxItem)N<ComboBox>("backend").Items[0]).Content=Lang.T("配置的本地模型");
+  BindMedia();
   Refresh();
   Status(error!=null?Lang.T("语言设置保存失败  ")+error:
     rows.Count>0?Lang.T("已打开  ")+work:Lang.T("本地模式已就绪"));

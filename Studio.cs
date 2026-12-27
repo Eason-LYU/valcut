@@ -53,7 +53,6 @@ public class Clip : INotifyPropertyChanged {
  }}
 }
 public class Draft {
- public int? localModel {get;set;} public bool focusReview {get;set;}
  public string[] picks {get;set;}
  public string current {get;set;}
  public int mode {get;set;} public int quality {get;set;} public int style {get;set;} public int cut {get;set;}
@@ -75,18 +74,18 @@ partial class Studio {
  double[][] playingCuts;
  bool Multi(Clip a){return a.kills>=3&&!String.IsNullOrEmpty(a.score);}
  bool VisibleClip(Clip a){return Index("mode")!=0||Multi(a);}
- bool dirty,restoring;
+ bool dirty,restoring,draftFailed;
  void SaveDraft(){
-  if(testMode||restoring||!dirty||rows.Count==0||!Directory.Exists(work))return;
+  if(inLibrary||testMode||restoring||!dirty||rows.Count==0||!Directory.Exists(work))return;
   try{
+   draftFailed=false;
    var state=new Draft{picks=rows.Where(a=>a.Pick).Select(a=>a.id).ToArray(),current=Current==null?null:Current.id,
-        localModel=Index("backend")<2?(int?)Index("backend"):null,focusReview=N<CheckBox>("focusReview").IsChecked==true,
         mode=Index("mode"),quality=Index("quality"),style=Index("style"),cut=Index("cut")};
    string f=Path.Combine(work,"draft.json");
    File.WriteAllText(f+".tmp",json.Serialize(state));
    if(File.Exists(f))File.Replace(f+".tmp",f,null);else File.Move(f+".tmp",f);
    dirty=false;
-  }catch(Exception e){dirty=false;Status(Lang.T("无法保存审核草稿  ")+e.Message);}
+  }catch(Exception e){dirty=false;draftFailed=true;Status(Lang.T("无法保存审核草稿  ")+e.Message);}
  }
  double[][] Cuts(Clip a){
   if(Index("cut")==0&&Index("style")!=2&&a.cuts!=null)return a.cuts;
@@ -102,6 +101,7 @@ partial class Studio {
   Lang.Init(root,home);
   using(var s=File.OpenRead(Path.Combine(root,"Studio.xaml")))w=(Window)XamlReader.Load(s);
   SetupLanguage();
+  ReadPreferences();
   if(!testMode){
    w.MinWidth=880;w.MinHeight=570;
    w.Width=Math.Min(w.Width,SystemParameters.WorkArea.Width);
@@ -116,16 +116,10 @@ partial class Studio {
    var config=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(home,"config.json")));
    var model=(Dictionary<string,object>)config["model"];
    customModel=(string)model["backend"]!="bundled";
-   if(customModel)((ComboBoxItem)N<ComboBox>("backend").Items[0]).Content=Lang.T("配置的本地模型");
   }catch(Exception){Status(Lang.T("请检查 config.json 的模型设置"));}
   B("models").Click+=(s,e)=>ShowModels();
   work=Path.Combine(home,"review");
-  B("file").Click+=(s,e)=>{var d=new OpenFileDialog{Filter=Lang.T("录像|*.mp4;*.webm")};if(d.ShowDialog()==true)Scan(d.FileName);};
-  B("folder").Click+=(s,e)=>{using(var d=new Forms.FolderBrowserDialog{Description=Lang.T("选择包含 MP4 或 WebM 的录像文件夹")})if(d.ShowDialog()==Forms.DialogResult.OK)Scan(d.SelectedPath);};
-  B("open").Click+=(s,e)=>{var d=new OpenFileDialog{Filter=Lang.T("审核项目|candidates.json"),InitialDirectory=Directory.Exists(Path.Combine(home,"projects"))?Path.Combine(home,"projects"):home};if(d.ShowDialog()==true)Load(Path.GetDirectoryName(d.FileName),false);};
-  w.Drop+=(s,e)=>{if(!busy&&e.Data.GetDataPresent(DataFormats.FileDrop)){var paths=(string[])e.Data.GetData(DataFormats.FileDrop);
-   if(paths.Length!=1){Status(Lang.T("一次拖入一个文件或文件夹"));return;}
-   if(Path.GetFileName(paths[0])=="candidates.json")Load(Path.GetDirectoryName(paths[0]),false);else Scan(paths[0]);}};
+  SetupLibrary();
   B("files").Click+=(s,e)=>Open(Directory.Exists(work)?work:home);
   B("source").Click+=(s,e)=>{if(Current!=null)Open(Current.source);};
   N<Image>("proof").MouseLeftButtonUp+=(s,e)=>{if(Current!=null)Open(Path.Combine(work,Current.evidence));};
@@ -140,8 +134,8 @@ partial class Studio {
   B("export").Click+=(s,e)=>Export();
   B("play").Click+=(s,e)=>Play();
   w.PreviewKeyDown+=(s,e)=>{
-   if(busy||Current==null||Keyboard.FocusedElement is TextBox||Keyboard.Modifiers!=ModifierKeys.None)return;
-   if(new[]{"mode","style","quality","filter","inputMode","backend","cut"}.Any(k=>N<ComboBox>(k).IsDropDownOpen))return;
+   if(busy||inLibrary||Current==null||Keyboard.FocusedElement is TextBox||Keyboard.Modifiers!=ModifierKeys.None)return;
+   if(new[]{"mode","style","quality","filter","inputMode","cut"}.Any(k=>N<ComboBox>(k).IsDropDownOpen))return;
    if(e.Key==Key.Space){e.Handled=true;if(!e.IsRepeat)Play();return;}
    if(e.Key>=Key.D1&&e.Key<=Key.D9){e.Handled=true;if(!e.IsRepeat)Jump((int)e.Key-(int)Key.D1);return;}
    if(e.Key!=Key.A&&e.Key!=Key.X&&e.Key!=Key.Down&&e.Key!=Key.Up)return;
@@ -152,11 +146,9 @@ partial class Studio {
    items.ScrollIntoView(Current);
   };
   N<ComboBox>("quality").SelectionChanged+=(s,e)=>dirty=true;
-  N<ComboBox>("backend").SelectionChanged+=(s,e)=>dirty=true;
-  N<CheckBox>("focusReview").Click+=(s,e)=>dirty=true;
   N<ComboBox>("filter").SelectionChanged+=(s,e)=>Refresh();
   N<ComboBox>("style").SelectionChanged+=(s,e)=>{N<ComboBox>("cut").IsEnabled=Index("style")!=2;if(Index("style")==2)N<ComboBox>("cut").SelectedIndex=1; ShowClip();Stats();};
-  N<ComboBox>("mode").SelectionChanged+=(s,e)=>{mass=true;foreach(var a in rows)if(!VisibleClip(a))a.Pick=false;mass=false;N<ComboBox>("filter").SelectedIndex=0;Refresh();};
+  N<ComboBox>("mode").SelectionChanged+=(s,e)=>{if(inLibrary)return;mass=true;foreach(var a in rows)if(!VisibleClip(a))a.Pick=false;mass=false;N<ComboBox>("filter").SelectedIndex=0;Refresh();};
   N<ComboBox>("cut").SelectionChanged+=(s,e)=>{ShowClip();Stats();};
   items.SelectionChanged+=(s,e)=>{ShowClip();dirty=true;};
   movie.MediaOpened+=(s,e)=>{if(Current==null||!loading)return;loading=false;movie.Position=TimeSpan.FromSeconds(SourceTime(seek.Value));
@@ -166,10 +158,18 @@ partial class Studio {
   seek.ValueChanged+=(s,e)=>{if(!ticking && movie.Source!=null&&!loading)movie.Position=TimeSpan.FromSeconds(SourceTime(seek.Value));Clock();};
   var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(220)};
   timer.Tick+=(s,e)=>Tick();timer.Start();
-  w.Closing+=(s,e)=>{if(busy){e.Cancel=true;Status(Lang.T("请等待当前任务结束再退出。"));}else {SaveDraft();Stop();}};
+  w.Closing+=(s,e)=>{if(busy){e.Cancel=true;Status(Lang.T("请等待当前任务结束再退出。"));}else {
+   SaveDraft();Stop();
+   try{
+    string marker=Path.Combine(home,"library-active.flag");
+    if(inLibrary)File.WriteAllText(marker,"1");
+    else if(File.Exists(marker))File.Delete(marker);
+   }catch(IOException){}catch(UnauthorizedAccessException){}
+  }};
   var last=Path.Combine(home,"last-project.txt");
   if(File.Exists(last)&&File.Exists(Path.Combine(File.ReadAllText(last),"candidates.json")))work=File.ReadAllText(last);
-  if(File.Exists(Path.Combine(work,"candidates.json")))Load(work,false);else {SetBusy(false);ShowClip();}
+  if(File.Exists(Path.Combine(work,"candidates.json")))Load(work,false);else {SetBusy(false);ShowClip();DisplayLibrary(true);}
+  if(!testMode&&bin.Count>0&&File.Exists(Path.Combine(home,"library-active.flag")))DisplayLibrary(true);
  }
  void Open(string p){try{Process.Start(new ProcessStartInfo(p){UseShellExecute=true});}catch(Exception e){Status(e.Message);}}
  void Status(string s){Text("status").Text=s;Text("status").ToolTip=s;}
@@ -185,8 +185,6 @@ partial class Studio {
    var picks=new HashSet<string>(rows.Where(a=>a.Pick).Select(a=>a.id));
    if(!preserve&&draft!=null&&draft.picks!=null){
     picks=new HashSet<string>(draft.picks);
-    if(draft.localModel==0||draft.localModel==1)N<ComboBox>("backend").SelectedIndex=draft.localModel.Value;
-    N<CheckBox>("focusReview").IsChecked=draft.focusReview;
     N<ComboBox>("mode").SelectedIndex=Math.Max(0,Math.Min(2,draft.mode));
     N<ComboBox>("quality").SelectedIndex=Math.Max(0,Math.Min(2,draft.quality));
     N<ComboBox>("style").SelectedIndex=Math.Max(0,Math.Min(2,draft.style));
@@ -198,7 +196,8 @@ partial class Studio {
     a.Pick=a.eligible&&VisibleClip(a)&&(preserve||draft!=null?picks.Contains(a.id):a.selected);a.Changed=Stats;
    }
    rows=all;work=path;
-   if(!preserve&&rows.Count>0&&!rows.Any(VisibleClip))N<ComboBox>("mode").SelectedIndex=1;
+   reviewState=null;
+   DisplayLibrary(false);
    if(!preserve)N<ComboBox>("filter").SelectedIndex=0;
    Refresh();SetBusy(false);
    if(draft!=null){
@@ -240,17 +239,21 @@ partial class Studio {
    Lang.T("已选 ")+picks.Sum(a=>a.kills)+Lang.T(" 杀   /   ")+Time(expected);
   Text("title").Text=Lang.T("候选  ")+rows.Count(VisibleClip);
   Text("summary").Text=rows.Count==0?Lang.T("先导入录像或文件夹"):String.Join("    ",new[]{5,4,3,2,1}.Where(k=>k>=3||Index("mode")!=0).Select(k=>(k==5?"ACE":k+Lang.T("杀"))+" "+rows.Count(a=>VisibleClip(a)&&a.kills==k)));
+  Text("emptyTitle").Text=rows.Count==0?Lang.T("把录像或文件夹拖到这里"):Lang.T("当前条件下没有片段");
+  Text("emptyHelp").Text=rows.Count==0?Lang.T("先加入素材箱，勾选后再识别"):Lang.T("试试切换选片模式或筛选条件");
   B("verify").IsEnabled=!busy&&picks.Count>0;
   B("export").Content=Index("mode")==2?Lang.T("确认导出双版本"):Lang.T("确认并导出 MP4");
   B("export").IsEnabled=!busy&&picks.Count>0&&(Index("mode")!=2||picks.Any(Multi));
  }
  void SetBusy(bool on){
   busy=on;
-  foreach(var k in new[]{"choose","clear","file","folder","open","models","language"})B(k).IsEnabled=!on;
-  foreach(var k in new[]{"backend","style","filter","inputMode","quality","mode","cut"})N<ComboBox>(k).IsEnabled=!on;
+  N<Border>("library").IsEnabled=!on;
+  N<TextBox>("player").IsEnabled=!on;
+  RefreshMedia();
+  foreach(var k in new[]{"choose","clear","file","folder","open","models","language","libraryTab","reviewTab"})B(k).IsEnabled=!on;
+  foreach(var k in new[]{"style","filter","inputMode","quality","mode","cut"})N<ComboBox>(k).IsEnabled=!on;
   N<ComboBox>("cut").IsEnabled=!on&&Index("style")!=2;
   items.IsEnabled=!on;
-  N<CheckBox>("focusReview").IsEnabled=!on;
   N<ProgressBar>("progress").IsIndeterminate=on;
   Stats();
  }
@@ -337,8 +340,9 @@ partial class Studio {
  }
  string Q(string v){if(v.Contains("\""))throw new Exception(Lang.T("无效参数"));return "\""+(v.EndsWith("\\")?v+"\\":v)+"\"";}
  async Task Run(string folder,string args,string apiKey=null){
-  var info=new ProcessStartInfo(Path.Combine(root,@"runtime\python.exe"),"-X utf8 -u highlights.py --work "+Q(folder)+" "+args);
+  var info=new ProcessStartInfo(Path.Combine(root,@"runtime\python.exe"),"-B -X utf8 -u highlights.py --work "+Q(folder)+" "+args);
   info.EnvironmentVariables["VALCUT_LANG"]=Lang.Code;
+  info.EnvironmentVariables["VALCUT_PROJECTS"]=ProjectRoot;
   info.CreateNoWindow=true;info.UseShellExecute=false;info.WorkingDirectory=root;
   info.RedirectStandardOutput=info.RedirectStandardError=true;info.StandardOutputEncoding=info.StandardErrorEncoding=Encoding.UTF8;
   if(!String.IsNullOrEmpty(apiKey))info.EnvironmentVariables["GEMINI_API_KEY"]=apiKey;
@@ -349,6 +353,8 @@ partial class Studio {
    B("cancel").Visibility=Visibility.Visible;B("cancel").IsEnabled=true;
   }
   lastError="";
+  string task=args.Split(' ')[0],result="failed";
+  var elapsed=Stopwatch.StartNew();
   try{
   using(var p=new Process{StartInfo=info}){
    p.OutputDataReceived+=(s,e)=>{if(e.Data!=null)w.Dispatcher.BeginInvoke(new Action(()=>Status(e.Data)));};
@@ -356,10 +362,12 @@ partial class Studio {
    var errors=p.StandardError.ReadToEndAsync();
    await Task.Run(()=>p.WaitForExit());
    lastError=(await errors).Trim();
-   if(p.ExitCode!=0&&canCancel&&File.Exists(cancelPath))throw new OperationCanceledException();
+   if(p.ExitCode!=0&&canCancel&&File.Exists(cancelPath)){result="cancelled";throw new OperationCanceledException();}
+   result=p.ExitCode==0?"OK":"exit "+p.ExitCode;
    if(p.ExitCode!=0)throw new Exception(lastError==""?Lang.T("任务未完成，请检查项目路径和依赖。"):lastError);
   }
   }finally{
+   LogTask(task,result,elapsed.Elapsed.TotalSeconds);
    if(canCancel){
     B("cancel").Visibility=Visibility.Collapsed;
     if(File.Exists(cancelPath))try{File.Delete(cancelPath);}catch(IOException){}
@@ -368,7 +376,7 @@ partial class Studio {
   }
  }
  string ScanDirectory(string source){
-  var folder=Directory.CreateDirectory(Path.Combine(home,"projects"));
+  var folder=Directory.CreateDirectory(ProjectRoot);
   foreach(var dir in folder.GetDirectories().OrderByDescending(d=>d.Name)){
    string saved=Path.Combine(dir.FullName,"source.txt");
    if(File.Exists(saved)&&!File.Exists(Path.Combine(dir.FullName,"candidates.json"))&&
@@ -379,28 +387,39 @@ partial class Studio {
   File.WriteAllText(Path.Combine(path,"source.txt"),source);
   return path;
  }
- async void Scan(string source){
-  if(busy)return;
-  Stop();SetBusy(true);Status(Lang.T("正在本机扫描   ")+source);
+ async void Scan(){
+  if(busy||!inLibrary)return;
+  var paths=SelectedMedia();
+  if(paths.Length==0)return;
+  string missing=paths.FirstOrDefault(p=>!File.Exists(p));
+  if(missing!=null){Status(Lang.T("文件缺失，请取消勾选或重新添加  ")+missing);return;}
+  SaveDraft();Stop();SetBusy(true);
+  Status(String.Format(Lang.T("正在本机识别 {0} 段录像…"),paths.Length));
   try{
-   var dir=ScanDirectory(source);var player=N<TextBox>("player").Text.Trim();
-   await Run(dir,"scan "+Q(source)+" --input-mode "+new[]{"auto","replay","live"}[Index("inputMode")]+(player.Length>0?" --player "+Q(player):""));
+   var player=N<TextBox>("player").Text.Trim();
+   string input=new[]{"auto","replay","live"}[Index("inputMode")];
+   var dir=ScanDirectory(json.Serialize(new{paths=paths,input=input,player=player}));
+   var manifest=Path.Combine(dir,"sources.json");
+   File.WriteAllText(manifest,json.Serialize(paths));
+   await Run(dir,"scan --sources-file "+Q(manifest)+" --input-mode "+input+(player.Length>0?" --player "+Q(player):""));
    Load(dir,false);
-   if(rows.Count>0&&work==dir){
+   if(work==dir&&rows.Count>0){
+    Choose(true);
+    SaveDraft();
     var stats=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(work,"last-run.json")));
-    Status(Lang.T("扫描完成    ")+stats["files"]+Lang.T(" 个文件    复用 ")+stats["cached_proxies"]+Lang.T(" 个代理    耗时 ")+Convert.ToDouble(stats["elapsed_seconds"]).ToString("0.0")+Lang.T(" 秒    ")+dir);
+    Status(String.Format(Lang.T("识别完成 · {0} 段录像 · {1:F1} 秒 · 预选 {2} 组，请核对后确认导出"),paths.Length,Convert.ToDouble(stats["elapsed_seconds"]),rows.Count(a=>a.Pick)));
    }
   }
-  catch(OperationCanceledException){Status(Lang.T("扫描已停止。重新导入相同来源可复用已完成的缓存。"));}
+  catch(OperationCanceledException){Status(Lang.T("识别已停止，重新开始可复用已完成的缓存。"));}
   catch(Exception e){Error(e);}finally{SetBusy(false);}
  }
  async void Verify(){
-  bool flash=Index("backend")==2;
-  if(!flash && (Index("backend")==1 || !customModel) && !IsReady(Index("backend")==1?"gemma":"qwen")){
+  bool flash=backend==2;
+  if(!flash && (backend==1 || !customModel) && !IsReady(backend==1?"gemma":"qwen")){
    Status(Lang.T("先下载所选模型才能复核，或直接查看证据并导出。"));ShowModels();return;
   }
-  string args=flash?"--flash ":Index("backend")==1?"--local gemma ":"";
-  if(N<CheckBox>("focusReview").IsChecked==true)args+="--focus ";
+  string args=flash?"--flash ":backend==1?"--local gemma ":"";
+  if(focusReview)args+="--focus ";
   if(!flash&&Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))args+="--force ";
   string key=null;
   if(flash&&String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY"))){
@@ -425,7 +444,7 @@ partial class Studio {
   catch(Exception e){Load(work,true);Error(e);}finally{SetBusy(false);}
  }
  async void Export(){
-  var dialog=new SaveFileDialog{Title=Lang.T("确认选片并保存成片"),FileName="VALCUT-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".mp4",Filter="MP4|*.mp4"};
+  var dialog=new SaveFileDialog{InitialDirectory=Directory.Exists(ExportRoot)?ExportRoot:"",Title=Lang.T("确认选片并保存成片"),FileName="VALCUT-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".mp4",Filter="MP4|*.mp4"};
   if(dialog.ShowDialog()!=true)return;
   if(File.Exists(dialog.FileName)){Status(Lang.T("为保护已有视频，请指定新文件名。"));return;}
   bool both=Index("mode")==2;
