@@ -491,6 +491,90 @@ class Approval(unittest.TestCase):
         a.fill(0)
         self.assertEqual(recurring_sections(a,energy_profile(a,[])),[])
 
+    def template(self):
+        return dict(version=1,seconds=40.,shots=15,hold=1.7,median=1.2,thirds=[3,2,1],
+                    flash=2,blur=3,attack=48.,light=35.,saturation=28.,mono=1.,
+                    coverage=0.,slow=None,fast=None)
+
+    def test_reference_schema_blocks_media_and_nonfinite_values(self):
+        from reference import verify_template
+        t=self.template()
+        self.assertEqual(verify_template(t),t)
+        for extra in (dict(path='video.mp4'),dict(music='x'),dict(version=True),dict(thirds=[1,2]),
+                      dict(median=float('nan')),dict(blur=-1),dict(attack='42'),dict(hold=100),
+                      dict(coverage=0.,slow=3.,fast=5.),dict(shots=2),dict(light=False)):
+            with self.assertRaises(ValueError):verify_template(dict(t,**extra))
+
+    def test_reference_import_offline(self):
+        from reference import reference
+        t=self.template()
+        name=self.work/'import.json'
+        save(name,t)
+        with patch('reference.run',side_effect=AssertionError):
+            reference(self.work,None,[],name)
+            self.assertEqual(load(self.work/'reference.style.json'),t)
+            name.write_bytes(b' '*5000)
+            with self.assertRaises(ValueError):reference(self.work,None,[],name)
+        self.assertFalse((self.work/'approved.json').exists())
+
+    def test_reference_clock_and_competing_sources(self):
+        import numpy as np
+        from reference import match
+        raw=np.random.default_rng(7).normal(size=(91,128)).astype('float32')
+        raw/=raw.std(axis=1,keepdims=True)
+        for ref,code in ((raw,'normal'),(raw[::2],'fast'),(np.repeat(raw,2,axis=0),'slow')):
+            rows=match(ref,[raw])
+            self.assertGreater(len(rows),len(ref)*.6)
+            self.assertEqual(set(r['kind'] for r in rows),{code})
+        self.assertEqual(match(raw,[raw,raw]),[])
+        self.assertEqual(match(np.repeat(raw[1:2],40,axis=0),[raw]),[])
+
+    def test_source_jump_and_visual_flash(self):
+        from reference import refine
+        points=[dict(at=t,source=0,time=s,rate=1.) for t,s in [(1,4),(1.1,4.1),(2.1,12)]]
+        changes=refine([dict(at=1,kind='blur')],points,5.)
+        self.assertEqual(changes,[dict(at=1.6,kind='cut',matched=True)])
+
+    def test_reference_handles_protect_manual_edits_and_evidence(self):
+        from montage import compose
+        opts=dict(ids=['KTEST'],mode='every',style='clean',quality='standard',
+                  cut='continuous',effect='cut',level=25,reference=self.template())
+        r=self.rows[0]
+        a=compose([r],opts,self.cfg,[])['segments'][0]
+        self.assertGreater(a['start'],1)
+        self.assertLess(a['end'],22.5)
+        r['timing']=[dict(burst=[1.4,5.4]),dict(burst=[19,22])]
+        b=compose([r],opts,self.cfg,[])['segments'][0]
+        self.assertEqual((b['start'],b['end']),(1.,22.5))
+        opts['bounds']={b['token']:[.8,22.9]}
+        c=compose([r],opts,self.cfg,[(20,.9)])['segments'][0]
+        self.assertEqual((c['start'],c['end']),(.8,22.9))
+        self.assertEqual(c['marks'],[4,20])
+
+    def test_reference_silent_video_and_outro(self):
+        import numpy as np
+        from reference import metrics,verify_template
+        seq=np.random.default_rng(4).integers(0,200,(60,72,128,3),dtype=np.uint8)
+        seq[38:]=seq[37]
+        with patch('reference.frames',return_value=seq):
+            report=metrics(self.src,dict(duration=6,audio=[]))[0]
+        t=verify_template(report['template'])
+        self.assertGreaterEqual(t['hold'],2.)
+        self.assertIsNone(t['attack'])
+        self.assertIsNone(t['slow'])
+        self.assertNotIn('source',t)
+
+    def test_reference_cache_uses_fingerprints(self):
+        from reference import analyze
+        from media import save
+        cache=self.work/'reference.report.json'
+        save(cache,dict(engine=1,inputs=[fingerprint(self.src)],template=self.template()))
+        self.assertEqual(analyze(self.work,self.src),self.template())
+        self.src.write_bytes(b'new source')
+        with patch('reference.probe',side_effect=ValueError):
+            with self.assertRaises(ValueError):analyze(self.work,self.src)
+        with self.assertRaises(ValueError):analyze(self.work,self.src,[self.src])
+
     def test_no_automatic_render(self):
         with self.assertRaises(ValueError):render(self.work,self.work/'out.mp4',self.cfg)
     def test_batch_restores_original_order(self):

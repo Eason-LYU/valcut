@@ -8,6 +8,19 @@
 
 Turn VALORANT replays and live POV recordings into highlight reels on your PC. Review the evidence for each kill, pick clips and export from the original recordings. No manual timestamps required.
 
+## 1.7 Style reference
+
+Choose **Style reference** from the main window. Pick an edited MP4 or WebM and click **Analyze edit**. Optionally select one or more corresponding source videos with **Match originals** first. This does not scan for kills or add media to the bin. **Save / share** writes a named JSON template, by default under styles in your local data folder.
+
+Use **Editor → Style reference → Open template** or analyze a reference in the editor. Apply the result to change the draft. Imported JSON must pass version, field and range checks. Only the template file is needed for sharing.
+
+- Median shot lengths for the three time periods guide opening, middle and closing handles in your shot sequence. Selection, manual trims and round cut mode are preserved. Use continuous mode for uninterrupted action or smart cuts for a faster edit.
+- The analyzer samples at 10 fps. Movement, smoke and flashes may resemble transitions. Same-scene jumps can be missed. Low color, end holds and transitions are estimates. Color is descriptive only. Gunfire in mixed audio can register as an attack.
+- Only reliable matches contribute to speed statistics. Below 25% coverage or with unknown speed, the current speed stays in place. Presets approximate speed changes. Transition choice uses blur and dip proportions. Frequent cuts near audio attacks suggest peak alignment and ducking. No reference media is added to your edit. Choose your own licensed track separately.
+- **Detach timing** removes handle adjustments and keeps the current transition, speed and mixing settings. Ctrl+Z undoes the entire application. Regenerate and confirm a preview before export.
+
+Run `highlights.py --work <folder> reference --video <edit.mp4>` and optionally repeat `--original <source.mp4>`. This creates a local `reference.report.json` and portable `reference.style.json`. Use `reference --template <file.json>` to validate a template. Copy the template object to the `reference` field of `montage.request.json` for pacing. CLI speed, transitions and mixing use the explicit settings.
+
 ## 1.6 Smart edit
 
 Select rounds in the editor, optionally add your own track and click **Smart edit**. The editor arranges an opener, a build and a finale, favoring the best ACE for the last round. It enables adaptive speed, motion transitions, peak alignment and music ducking. Ctrl+Z undoes the whole operation. New projects start at normal speed. Without music, only game audio plays.

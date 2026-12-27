@@ -4,6 +4,8 @@
 
 ## 电脑上保存的内容
 
+参考风格在用户数据目录的 reference 文件夹保存最近的分析报告和模板，包括文件指纹、估计切点与匹配时间。保存到 styles 的模板只包含统计数字和空值。文件名可能透露个人信息，请在分享前检查。参考视频与音轨不会上传或写入模板。
+
 剪辑工作台在项目目录保存时间轴、配乐路径、波形和预览。项目内 preview-cache 可能含有原声和画面的分段预览。清理分段缓存会保留合成预览、时间轴、分析数据与原始文件。AI 导演将本次指令、筛选方案和可能的武器分类缓存在本机。导演功能不调用 Flash。
 
 - 素材箱保存文件路径和勾选状态。项目目录可能包含带语音的代理片、玩家昵称、击杀记录、截图、复核结果和时间轴。分享项目目录可能泄露这些内容。
@@ -23,6 +25,8 @@
 如需报告隐私问题，可在 [GitHub](https://github.com/Eason-LYU/valcut/issues) 描述已脱敏的复现步骤。请勿公开原片、姓名、密钥或完整日志。
 
 ## English
+
+Style reference stores the latest report and numeric template in the reference folder under local app data. Reports can include file fingerprints, cuts and time correspondences. Templates contain only numeric metrics and null values. Review filenames before sharing. Reference video and sound are never uploaded or embedded.
 
 The editor saves timelines, music paths, waveforms and previews locally. The project preview-cache can contain video and game audio. Clearing it retains the combined preview, timeline, analysis data and originals. AI Director stores the brief, proposed edits and optional weapon classifications in the project directory and does not use Flash.
 

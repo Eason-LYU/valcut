@@ -25,6 +25,7 @@
    <Button Content="剪辑" Foreground="#6AE4C1" Background="#19423F" Name="editor" Margin="8,0"/>
    <Button Name="exportTab" Content="导出" Foreground="#C0D1DB" Background="#161F29"/>
    <StackPanel Name="extras" Orientation="Horizontal" HorizontalAlignment="Center"><Button Name="director" Content="AI 导演" Background="#344056" Foreground="#BAEBFF" Padding="20,8"/>
+     <Button Name="reference" Content="参考风格" Padding="16,8" Margin="8,0,0,0" Foreground="#D4C9FF" Background="#393452"/>
      <Button Name="smartEdit" Content="智能编排" Margin="8,0,0,0" Background="#60DEBA" Foreground="#102C28" FontWeight="Bold" Padding="20,8" ToolTip="按交火强度调序，开启智能变速、运动转场和配乐避让。可撤销。"/>
    </StackPanel>
   </DockPanel>

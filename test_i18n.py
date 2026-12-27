@@ -15,7 +15,7 @@ from review import publish, revision
 
 class LanguageTests(unittest.TestCase):
     def test_xaml_labels(self):
-        for name in ('Studio.xaml', 'Models.xaml', 'Montage.xaml'):
+        for name in ('Studio.xaml', 'Models.xaml', 'Montage.xaml', 'Reference.xaml'):
             for node in ElementTree.parse(ROOT / name).iter():
                 for value in [node.text, *node.attrib.values()]:
                     if value and re.search('[一-鿿]', value):

@@ -121,6 +121,7 @@ partial class Studio {
    customModel=(string)model["backend"]!="bundled";
   }catch(Exception){Status(Lang.T("请检查 config.json 的模型设置"));}
   B("montage").Click+=(s,e)=>{if(inLibrary)Scan(true);else ShowMontage(null);};
+  B("reference").Click+=(s,e)=>{Stop();ShowReference(w,null,null);};
   B("models").Click+=(s,e)=>ShowModels();
   work=Path.Combine(home,"review");
   SetupLibrary();
@@ -267,7 +268,7 @@ partial class Studio {
   N<Border>("library").IsEnabled=!on;
   N<TextBox>("player").IsEnabled=!on;
   RefreshMedia();
-  foreach(var k in new[]{"choose","clear","file","folder","open","models","montage","language","libraryTab","reviewTab"})B(k).IsEnabled=!on;
+  foreach(var k in new[]{"choose","clear","file","folder","open","models","montage","reference","language","libraryTab","reviewTab"})B(k).IsEnabled=!on;
   foreach(var k in new[]{"style","filter","inputMode","quality","mode","cut"})N<ComboBox>(k).IsEnabled=!on;
   N<ComboBox>("cut").IsEnabled=!on&&Index("style")!=2;
   items.IsEnabled=!on;
@@ -374,7 +375,7 @@ partial class Studio {
   info.CreateNoWindow=true;info.UseShellExecute=false;info.WorkingDirectory=root;
   info.RedirectStandardOutput=info.RedirectStandardError=true;info.StandardOutputEncoding=info.StandardErrorEncoding=Encoding.UTF8;
   if(!String.IsNullOrEmpty(apiKey))info.EnvironmentVariables["GEMINI_API_KEY"]=apiKey;
-  bool canCancel=args.StartsWith("scan ")||args.StartsWith("verify ")||args.StartsWith("montage")||args.StartsWith("director ");
+  bool canCancel=args.StartsWith("scan ")||args.StartsWith("verify ")||args.StartsWith("montage")||args.StartsWith("director ")||args.StartsWith("reference ");
   if(canCancel){
    cancelPath=Path.Combine(home,".stop-"+Guid.NewGuid().ToString("N"));
    info.EnvironmentVariables["POV_STUDIO_CANCEL"]=cancelPath;

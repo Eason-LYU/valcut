@@ -1,0 +1,56 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="参考风格" Width="824" Height="662" MinWidth="730" MinHeight="525" WindowStartupLocation="CenterOwner"
+ Background="#101820" Foreground="#EFF5FA" FontSize="14">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#273846"/><Setter Property="Foreground" Value="#E5F2FB"/>
+   <Setter Property="Padding" Value="13,9"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Name="box" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Opacity" Value="0.38"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Opacity" Value="0.8"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <DockPanel Margin="24,18">
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+   <Button Name="load" DockPanel.Dock="Right" Content="打开模板" Margin="8,0,0,0"/>
+   <Button Name="save" DockPanel.Dock="Right" Content="保存 / 分享" IsEnabled="False"/>
+   <TextBlock Text="参考风格" FontWeight="Bold" FontSize="24"/>
+  </DockPanel>
+  <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+   <TextBlock Name="info" Foreground="#B6CDD9" TextWrapping="Wrap" Margin="0,0,0,12"/>
+   <DockPanel>
+    <Button Name="apply" Content="采用到时间轴" DockPanel.Dock="Right" IsEnabled="False" Foreground="#0B2C28" Background="#65E7C3" FontWeight="Bold" Padding="21,10"/>
+    <Button Name="detach" Content="移除节奏模板" DockPanel.Dock="Right" Margin="0,0,9,0"/>
+    <Button Name="run" Content="分析参考片" DockPanel.Dock="Left" IsEnabled="False" Background="#3A3659" Foreground="#DED7FF"/>
+    <ProgressBar Name="progress" Height="5" Margin="15,0" IsIndeterminate="True" Visibility="Hidden"/>
+   </DockPanel>
+  </StackPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <StackPanel>
+    <Border Name="inputs" Background="#192734" CornerRadius="10" Padding="16">
+     <StackPanel>
+      <DockPanel Margin="0,0,0,10">
+       <Button Name="pick" DockPanel.Dock="Left" Content="选择参考片" MinWidth="134"/>
+       <TextBlock Name="movie" VerticalAlignment="Center" Margin="16,0,0,0" TextTrimming="CharacterEllipsis" Text="成片只用于分析，不会进入素材箱"/>
+      </DockPanel>
+      <DockPanel>
+       <Button Name="originals" Content="匹配原片" DockPanel.Dock="Left" MinWidth="134"/>
+       <Button Name="reset" Content="清空" DockPanel.Dock="Right"/>
+       <TextBlock Name="sources" VerticalAlignment="Center" Margin="16,0" TextTrimming="CharacterEllipsis" Foreground="#ACC3D2" Text="可选。只有原片匹配成功后才估算变速比例。"/>
+      </DockPanel>
+     </StackPanel>
+    </Border>
+    <TextBlock Name="name" Foreground="#BCAAF6" FontWeight="Bold" TextTrimming="CharacterEllipsis" FontSize="16" Margin="0,18,0,12" Text="镜头节奏估计"/>
+    <UniformGrid Rows="1" Columns="3" Name="chart" Height="86"/>
+    <TextBlock Name="stats" TextWrapping="Wrap" Foreground="#DFEBF2" LineHeight="25" Margin="0,14,0,6"/>
+    <TextBlock Name="advice" TextWrapping="Wrap" Foreground="#7EDFC6" LineHeight="22"/>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</Window>

@@ -159,7 +159,11 @@ def compose(rows, opts, cfg, hits, traces=None):
     if any('疑似重复 '+ident in r['flags'] for r in selected for ident in ids):
         raise ValueError(tr('时间轴包含未批准或重复的片段'))
     plan = timeline(ordered, opts['style'], dict(cfg, **{k:opts[k] for k in ('quality','mode','cut')}))
-    chosen = edit_segments(chosen,plan,opts)
+    originals=chosen
+    chosen = edit_segments(originals,plan,opts)
+    if opts.get('reference') is not None:
+        from reference import pace_shots
+        pace_shots(plan,originals,opts)
     selected = list(chosen.values())
     settings = plan['settings']
     settings['label'] = False
@@ -178,6 +182,8 @@ def compose(rows, opts, cfg, hits, traces=None):
         if i and segments[i-1]['id'] == s['id']:
             left = max(left, segments[i-1]['end'])
         right = min(first-1.2, s['start']+.52)
+        if 'reference_headroom' in s:
+            right=min(right,s['reference_headroom'])
         anchor = events[-1]['time']
         now = cursor/fps
         ranges=speed_windows(s,r,events,speed,traces or {})

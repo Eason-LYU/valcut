@@ -62,6 +62,11 @@ def main():
     app.add_argument('--quality',choices=['compact','standard','high'])
     app.add_argument('--cut',choices=['smart','continuous','classic'])
     commands.add_parser('render').add_argument('output',type=Path)
+    ref=commands.add_parser('reference')
+    choice=ref.add_mutually_exclusive_group(required=True)
+    choice.add_argument('--video',type=Path)
+    choice.add_argument('--template',type=Path)
+    ref.add_argument('--original',action='append',type=Path,default=[])
     director=commands.add_parser('director')
     director.add_argument('--backend',choices=['rules','qwen','gemma'],default='rules')
     mix=commands.add_parser('montage')
@@ -128,6 +133,9 @@ def main():
         approve(work,cfg,sel['ids'] if sel is not None else args.ids,args.style or cfg['style'],
                 sel['revision'] if sel is not None else None)
         print(tr('已更新审核结果和时间轴'),work/'timeline.json')
+    elif args.command=='reference':
+        from reference import reference
+        reference(work,args.video,args.original,args.template)
     elif args.command=='director':
         from director import direct
         direct(work,cfg,args.backend)
