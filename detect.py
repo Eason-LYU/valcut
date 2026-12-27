@@ -6,6 +6,7 @@ from difflib import SequenceMatcher
 import cv2 as cv
 import numpy as np
 from ocr import Reader
+from combat import Trace, enrich, sound
 from media import save, load, checkpoint
 
 def crop(im,box):
@@ -103,12 +104,16 @@ class Tracker:
         self.tracks=[]
         self.events=[]
         self.banners=[]
-        self.history=deque(maxlen=rate*2+1)
+        self.history=deque(maxlen=rate*2+9)
+        self.trace=Trace()
+        self.context=deque(maxlen=rate+8)
+        self.rechecks=[]
         self.views=[]
         self.last_pov=None
 
     def frame(self,im,n):
         t=n/self.rate
+        self.context.append((t,self.trace.add(im),im[:88].copy()))
         pov=crop(im,self.h['pov']).copy()
         scores=[crop(im,b).copy() for b in self.h['scores']]
         self.history.append((t,pov,scores))
@@ -143,10 +148,17 @@ class Tracker:
                 continue
             a=self.tracks[idx]
             a['last']=t
-            if a['done'] or a['attempts']>=4:
+            if a['done'] or a['attempts']>=7:
                 continue
             a['attempts']+=1
-            (killer,kc),victim=read_line(self.ocr,line)
+            # A stable row that could not be read normally gets a short second
+            # pass on later frames. Never infer a kill solely from an audio cue.
+            retry=a['attempts']>4
+            if retry and a['attempts']==5:
+                self.rechecks.append(dict(time=a['first'],recovered=False))
+                a['retry']=self.rechecks[-1]
+            patch=cv.convertScaleAbs(line,alpha=1.28,beta=-32) if retry else line
+            (killer,kc),victim=read_line(self.ocr,patch)
             if not killer or (not victim and a['attempts']<3):
                 continue
             marked=personal_mark(line)
@@ -167,11 +179,25 @@ class Tracker:
                             break
             who=resolve(killer,self.names)
             mine=similar(view,who)
+            if not mine and not view and self.mode!='live' and not marked:
+                continue
+            if retry:
+                # Require two agreeing readings, with matching POV or local gold.
+                if not mine or not victim or min(kc,vc)<.86:continue
+                if not live and any(a['first']<=at<=t and not similar(person,who)
+                                    for at,person in self.views[-5:]):continue
+                identity=(norm(who),norm(victim),norm(view))
+                if a.get('vote')!=identity:
+                    a['vote']=identity
+                    continue
             # Use the score immediately BEFORE the kill, including a round-winning kill.
             votes=[]
+            sampled=set()
             if mine:
                 for delta in (.25,.75,0,1.25):
-                    _,_,patches=min(self.history,key=lambda p:abs(p[0]-a['first']+delta))
+                    at,_,patches=min(self.history,key=lambda p:abs(p[0]-a['first']+delta))
+                    if retry and at in sampled:continue
+                    sampled.add(at)
                     s=read_score(self.ocr,patches)
                     if s:
                         votes.append(s)
@@ -180,14 +206,20 @@ class Tracker:
             score=Counter(votes).most_common(1)[0][0] if votes else ''
             if live and sum(cv.Laplacian(cv.cvtColor(p,cv.COLOR_BGR2GRAY),cv.CV_32F).std()>52 for p in scores)==2:
                 score=''
+            if retry and not live and (not score or votes.count(score)<2):continue
             a['done']=True
             if any(abs(a['first']-e['time'])<1.25 and similar(who,e['killer']) and victim and
                    similar(victim,e['victim']) for e in self.events[-10:]):
                 continue
-            self.events.append(dict(time=a['first'],seen=t,row=j,killer=who,victim=victim,
+            if retry:
+                a['retry']['recovered']=True
+            event=dict(time=a['first'],seen=t,row=j,killer=who,victim=victim,
                                     live=bool(live),marked=bool(marked),
                                     pov=resolve(view,self.names),mine=mine,score=score,
-                                    confidence=round(min(kc,vc),3)))
+                                    confidence=round(min(kc,vc),3))
+            if mine:enrich(self.ocr,self.context,event,line)
+            if retry:event['recovered']=True
+            self.events.append(event)
 
 def scan(rec,work,config,ocr):
     start=time.perf_counter()
@@ -206,7 +238,9 @@ def scan(rec,work,config,ocr):
         cap.release()
     if not n or abs(n/rec['rate']-rec['duration'])>1.1:
         raise ValueError(tr('代理解码不完整，请重新生成 ')+rec['source'])
-    return dict(events=sorted(track.events,key=lambda e:e['time']),views=track.views,
+    status=sound(rec,track.events,track.trace.frames,config.get('audio_track',0))
+    return dict(trace=track.trace.frames,audio_status=status,rechecks=track.rechecks,
+                events=sorted(track.events,key=lambda e:e['time']),views=track.views,
                 banners=track.banners,seconds=round(time.perf_counter()-start,3))
 
 def detect_all(records,work,config,refresh=False):
@@ -214,7 +248,8 @@ def detect_all(records,work,config,refresh=False):
     import json
     from pathlib import Path
     signature=sha256(Path(__file__).read_bytes()+Path(__file__).with_name('ocr.py').read_bytes()+
-                     json.dumps([config.get(k) for k in ('hud','names','fixed_player','fps','input_mode')]).encode()).hexdigest()
+                     Path(__file__).with_name('combat.py').read_bytes()+
+                     json.dumps([config.get(k) for k in ('hud','names','fixed_player','fps','input_mode','audio_track')]).encode()).hexdigest()
     reader=None
     folder=work/'detections'
     folder.mkdir(parents=True,exist_ok=True)

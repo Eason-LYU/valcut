@@ -17,7 +17,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-public class Kill {public double? ability_time {get;set;} public double time {get;set;} public string victim {get;set;}}
+public class Kill {public double? ability_after {get;set;} public double? seen {get;set;} public double? ability_time {get;set;} public double time {get;set;} public string victim {get;set;}}
 public class Clip : INotifyPropertyChanged {
  public Kill[] events {get;set;}
  public bool live {get;set;}
@@ -27,7 +27,9 @@ public class Clip : INotifyPropertyChanged {
  public int kills {get;set;} public double first {get;set;} public double last {get;set;}
  public double duration {get;set;} public bool eligible {get;set;} public bool selected {get;set;}
  public string[] flags {get;set;} public double[] limits {get;set;}
- public double[][] cuts {get;set;}
+ public double[][] cuts {get;set;} public double[][] classic_cuts {get;set;}
+ public int? highlight {get;set;} public int headshots {get;set;} public int fast_kills {get;set;}
+ public int? min_hp {get;set;} public int solo_vs {get;set;}
  public Dictionary<string,object> model {get;set;}
  public event PropertyChangedEventHandler PropertyChanged;
  public Action Changed;
@@ -88,7 +90,8 @@ partial class Studio {
   }catch(Exception e){dirty=false;draftFailed=true;Status(Lang.T("无法保存审核草稿  ")+e.Message);}
  }
  double[][] Cuts(Clip a){
-  if(Index("cut")==0&&Index("style")!=2&&a.cuts!=null)return a.cuts;
+  if(Index("style")!=2&&Index("cut")!=1&&a.cuts!=null)
+   return Index("cut")==2&&a.classic_cuts!=null?a.classic_cuts:a.cuts;
   return new[]{new[]{A(a),Z(a)}};
  }
  double SourceTime(double t){
@@ -188,7 +191,7 @@ partial class Studio {
     N<ComboBox>("mode").SelectedIndex=Math.Max(0,Math.Min(2,draft.mode));
     N<ComboBox>("quality").SelectedIndex=Math.Max(0,Math.Min(2,draft.quality));
     N<ComboBox>("style").SelectedIndex=Math.Max(0,Math.Min(2,draft.style));
-    N<ComboBox>("cut").SelectedIndex=Index("style")==2?1:Math.Max(0,Math.Min(1,draft.cut));
+    N<ComboBox>("cut").SelectedIndex=Index("style")==2?1:Math.Max(0,Math.Min(2,draft.cut));
    }
    var all=json.Deserialize<List<Clip>>(File.ReadAllText(Path.Combine(path,"candidates.json")));
    foreach(var a in all){
@@ -211,7 +214,9 @@ partial class Studio {
  void Refresh(){
   var current=Current;
   int f=Index("filter");
-  items.ItemsSource=rows.Where(VisibleClip).Where(r=>f==0||(f==5?r.Pick:f==6?r.model!=null&&!r.Agree:r.kills==(f==7?1:6-f))).ToList();
+  var visible=rows.Where(VisibleClip);
+  if(f==8)visible=visible.OrderByDescending(a=>a.highlight??-1);
+  items.ItemsSource=visible.Where(r=>f==0||f==8||(f==5?r.Pick:f==6?r.model!=null&&!r.Agree:r.kills==(f==7?1:6-f))).ToList();
   B("choose").Content=f==0?Lang.T("选择完整片段并去重"):Lang.T("仅选本页并去重");
   if(current!=null&&items.Items.Contains(current))items.SelectedItem=current;
   else if(items.Items.Count>0)items.SelectedIndex=0;
@@ -230,7 +235,15 @@ partial class Studio {
   var first=r.events!=null&&r.events.Length>0?r.events[0].ability_time??r.first:r.first;
   return Math.Max(r.limits[0],first-pre[Index("style")]);
  }
- double Z(Clip r){return Math.Min(r.limits[1],r.last+post[Index("style")]);}
+ double Z(Clip r){
+  double end=r.last+post[Index("style")];
+  if(r.events!=null&&r.events.Length>0){
+   var ev=r.events.Last();
+   if(ev.seen.HasValue)end=Math.Max(end,ev.seen.Value+.25);
+   if(ev.ability_after.HasValue)end=Math.Max(end,ev.ability_after.Value+1.25);
+  }
+  return Math.Min(r.limits[1],end);
+ }
  string Time(double t){return ((int)t/60).ToString("00")+":"+((int)t%60).ToString("00");}
  void Stats(){
   if(mass)return;
@@ -273,6 +286,15 @@ partial class Studio {
   N<Image>("proof").Source=N<Image>("poster").Source=null;
   var jumps=N<StackPanel>("jumps");
   jumps.Children.Clear();
+  var panel=N<Border>("gradePanel");
+  panel.Visibility=a!=null&&a.highlight.HasValue?Visibility.Visible:Visibility.Collapsed;
+  if(a!=null&&a.highlight.HasValue){
+   Text("grade").Text=Lang.T("精彩度 ")+a.highlight.Value+"/100";
+   var detail=new List<string>{Lang.T("爆头估计 ")+a.headshots,Lang.T("快速连杀 ")+a.fast_kills};
+   if(a.min_hp.HasValue)detail.Add(Lang.T("击杀前最低血量 ")+a.min_hp.Value);
+   if(a.solo_vs>=2)detail.Add(Lang.T("残局估计 1 对 ")+a.solo_vs);
+   panel.ToolTip=String.Join("   ·   ",detail)+"\n"+Lang.T("仅供挑片参考，不影响击杀判定或导出顺序");
+  }
   if(a==null){Text("heading").Text=Lang.T("片段预览");Text("filename").Text=Text("notice").Text="";Text("clock").Text="00:00 / 00:00";Text("proofLabel").Text=Lang.T("逐杀证据");return;}
   playingCuts=Cuts(a);seek.Maximum=Math.Max(.01,playingCuts.Sum(c=>c[1]-c[0]));seek.Value=0;Clock();
   if(a.events!=null&&a.events.Length>1){
@@ -289,7 +311,7 @@ partial class Studio {
   Text("heading").Text=a.Label+"    "+a.player+"     ·     "+a.id;
   Text("proofLabel").Text=a.live?Lang.T("实录证据    /    时间  ·  击杀者  ·  击杀栏"):Lang.T("回放证据    /    时间  ·  当前视角  ·  击杀栏");
   Text("filename").Text=Path.GetFileName(a.source)+"    /    "+a.RoundLabel+a.first_tc+"  —  "+a.last_tc;
-  var note=a.events!=null&&a.events.Any(ev=>ev.ability_time.HasValue)?Lang.T("已保留大招交火，不额外计杀")+"    ":"";
+  var note=a.events!=null&&a.events.Any(ev=>ev.ability_time.HasValue||(Index("cut")!=2&&ev.ability_after.HasValue))?Lang.T("已保留大招交火，不额外计杀")+"    ":"";
   Text("notice").Text=note+String.Join("    ",a.flags.Select(Lang.Flag))+"   "+a.Opinion;Text("notice").ToolTip=Text("notice").Text;
   try{N<Image>("poster").Source=Picture(Path.Combine(work,a.thumbnail));N<Image>("proof").Source=Picture(Path.Combine(work,a.evidence));}
   catch(Exception e){Status(e.Message);}
@@ -461,7 +483,7 @@ partial class Studio {
    var chosen=rows.Where(a=>a.Pick&&(mode=="every"||Multi(a))).ToList();
    var ids=chosen.Select(a=>Q(a.id));
    if(both&&mode=="multi")output=second;
-   string opts=" --mode "+mode+" --cut "+(Index("cut")==0?"smart":"continuous")+" --quality "+new[]{"compact","standard","high"}[Index("quality")];
+   string opts=" --mode "+mode+" --cut "+new[]{"smart","continuous","classic"}[Index("cut")]+" --quality "+new[]{"compact","standard","high"}[Index("quality")];
    await Run(work,"approve --style "+new[]{"clean","vertical","recap"}[Index("style")]+opts+" --ids "+String.Join(" ",ids));
    expected=chosen.Sum(a=>Cuts(a).Sum(pair=>pair[1]-pair[0]));
    progressPath=Path.ChangeExtension(output,".progress.txt");Status(Lang.T("正在启动编码器…"));
@@ -487,6 +509,22 @@ partial class Studio {
     }
    }
    if(rows.Any(a=>a.Pick&&!a.eligible))throw new Exception("Invalid selection");
+   var snapshot=rows.Where(a=>a.Pick).Select(a=>a.id).ToArray();
+   N<ComboBox>("filter").SelectedIndex=8;
+   var ranks=items.Items.Cast<Clip>().Select(c=>c.highlight??-1).ToArray();
+   if(!ranks.SequenceEqual(ranks.OrderByDescending(p=>p)))throw new Exception("Rating order");
+   N<ComboBox>("filter").SelectedIndex=0;
+   foreach(var cut in new[]{2,1,0}){
+    N<ComboBox>("cut").SelectedIndex=cut;
+    foreach(var a in rows.Where(c=>c.Pick&&c.events!=null)){
+     var spans=Cuts(a);
+     if(cut==1&&spans.Length!=1)throw new Exception("Continuous");
+     if(cut==2&&a.classic_cuts!=null&&spans!=a.classic_cuts)throw new Exception("Classic");
+     if(cut==0&&a.cuts!=null&&spans!=a.cuts)throw new Exception("Adaptive");
+     if(a.events.Any(e=>!spans.Any(pair=>pair[0]<=(e.ability_time??e.time)&&pair[1]>=(e.seen??e.time))))throw new Exception("Missing event");
+    }
+   }
+   if(!snapshot.SequenceEqual(rows.Where(c=>c.Pick).Select(c=>c.id)))throw new Exception("Selection changed");
    File.WriteAllText(dest+".every.txt",Text("picked").Text);
    N<ComboBox>("mode").SelectedIndex=2;
    if(B("export").IsEnabled!=rows.Any(a=>a.Pick&&Multi(a)))throw new Exception("Invalid dual export state");

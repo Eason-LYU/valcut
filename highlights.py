@@ -60,7 +60,7 @@ def main():
     app.add_argument('--style',choices=['clean','vertical','recap'])
     app.add_argument('--mode',choices=['multi','every'])
     app.add_argument('--quality',choices=['compact','standard','high'])
-    app.add_argument('--cut',choices=['smart','continuous'])
+    app.add_argument('--cut',choices=['smart','continuous','classic'])
     commands.add_parser('render').add_argument('output',type=Path)
     args=p.parse_args()
     work=args.work.resolve()

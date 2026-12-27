@@ -11,7 +11,7 @@
 本仓库只存应用源码和依赖文件清单。准备依赖有两种方法。
 
 - 下载使用相同依赖清单的 Release 的安装程序，将其安装到本地。将该安装目录用作 --assets。构建脚本只取 dependencies.sha256 中列出的 runtime、tools、models 文件并逐一核验，不会读取用户数据目录。
-- 如发布页同时提供 VALCUT-runtime-1.2.2.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
+- 如发布页同时提供 VALCUT-runtime-1.3.0.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
 
 在克隆的源码根目录执行以下命令，按需替换路径。
 
@@ -39,7 +39,7 @@ Pop-Location
 
 ~~~powershell
 $dest = Join-Path $PWD 'build\test-install'
-Start-Process .\dist\VALCUT-1.2.2-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
+Start-Process .\dist\VALCUT-1.3.0-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
 & "$dest\run.cmd" doctor
 ~~~
 
@@ -80,3 +80,14 @@ Omit --compiler to stage build\app without creating the installer in dist. Run t
 [Windows CI](.github/workflows/windows.yml) checks the pinned v1.2.1 runtime source and NSIS downloads, then checks the individual runtime files against dependencies.sha256. It compiles the application and installer from the checked-out revision and runs both language suites. Downloaded CI artifacts are unsigned test builds. The workflow cannot publish releases.
 
 Before release, review the exact commit, matching source distribution and [third-party notices](THIRD-PARTY.md). Follow the [code signing policy](CODE_SIGNING.md). Compute final hashes after signing or label the release as unsigned. Verify the draft assets before publishing. Never replace an installer under a published version.
+
+## 真实录像回归测试 · Local footage regression
+
+用同一组原片、相同的素材顺序和分析配置，分别在旧版和新版扫描到两个独立目录。保留原片路径。完成暂存后执行以下命令。工具只读两个项目和本地原片元数据，不生成批准记录或导出录像。输入指纹、击杀、分组或可选状态变化时返回失败，需逐项人工核对。基线本身可能漏杀，请另外对照原片。
+
+Scan the same original files in the same order with both versions into separate folders. Keep paths and settings unchanged. Check any differences against the footage. Agreement alone cannot establish recall. This local check never approves or renders a project.
+
+~~~powershell
+Copy-Item regression.py -Destination build\app
+.\build\app\runtime\python.exe -B -X utf8 .\build\app\regression.py D:\Test\baseline D:\Test\current
+~~~

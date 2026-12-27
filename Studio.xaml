@@ -43,7 +43,7 @@ Title="VALCUT   ·   无畏契约集锦" Width="1270" Height="850" MinWidth="101
 <TextBlock Text="选片" VerticalAlignment="Center" Margin="14,0,8,0"/>
 <ComboBox Name="mode" Width="161" Height="32" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem>多杀 · 单回合 ≥3</ComboBoxItem><ComboBoxItem>逐杀 · 含单杀双杀</ComboBoxItem><ComboBoxItem>双版本 · 各导出一条</ComboBoxItem></ComboBox>
 <TextBlock Text="节奏" VerticalAlignment="Center" Margin="14,0,8,0"/>
-<ComboBox Name="cut" Width="126" Height="32" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem>精剪空档</ComboBoxItem><ComboBoxItem>首末杀连续</ComboBoxItem></ComboBox>
+<ComboBox Name="cut" Width="126" Height="32" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem>动态精剪</ComboBoxItem><ComboBoxItem>首末杀连续</ComboBoxItem><ComboBoxItem>经典精剪</ComboBoxItem></ComboBox>
 <TextBlock Text="画质" VerticalAlignment="Center" Margin="14,0,8,0"/>
 <ComboBox Name="quality" Width="163" Height="32" VerticalContentAlignment="Center" SelectedIndex="1"><ComboBoxItem>轻量 · 1080p30</ComboBoxItem><ComboBoxItem>标准 · 1080p60</ComboBoxItem><ComboBoxItem>高清 · 1440p60</ComboBoxItem></ComboBox>
 <ComboBox Name="style" Width="144" Margin="14,0,0,0" Height="32" SelectedIndex="0" VerticalContentAlignment="Center"><ComboBoxItem>原声复盘 16:9</ComboBoxItem><ComboBoxItem>竖屏精选 9:16</ComboBoxItem><ComboBoxItem>赛事回顾 16:9</ComboBoxItem></ComboBox>
@@ -93,7 +93,7 @@ Title="VALCUT   ·   无畏契约集锦" Width="1270" Height="850" MinWidth="101
  <Grid.ColumnDefinitions><ColumnDefinition Width="342"/><ColumnDefinition Width="15"/><ColumnDefinition/></Grid.ColumnDefinitions>
  <Border Background="White" CornerRadius="10" Padding="14">
  <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
- <DockPanel Margin="0,0,0,12"><ComboBox Name="filter" DockPanel.Dock="Right" Width="103" Height="31" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem>全部候选</ComboBoxItem><ComboBoxItem>ACE</ComboBoxItem><ComboBoxItem>四杀</ComboBoxItem><ComboBoxItem>三杀</ComboBoxItem><ComboBoxItem>双杀</ComboBoxItem><ComboBoxItem>已选片段</ComboBoxItem><ComboBoxItem>需复核</ComboBoxItem><ComboBoxItem>单杀</ComboBoxItem></ComboBox>
+ <DockPanel Margin="0,0,0,12"><ComboBox Name="filter" DockPanel.Dock="Right" Width="103" Height="31" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem>全部候选</ComboBoxItem><ComboBoxItem>ACE</ComboBoxItem><ComboBoxItem>四杀</ComboBoxItem><ComboBoxItem>三杀</ComboBoxItem><ComboBoxItem>双杀</ComboBoxItem><ComboBoxItem>已选片段</ComboBoxItem><ComboBoxItem>需复核</ComboBoxItem><ComboBoxItem>单杀</ComboBoxItem><ComboBoxItem>高分优先</ComboBoxItem></ComboBox>
  <TextBlock Name="title" Text="回合候选" VerticalAlignment="Center" FontSize="19" FontWeight="Bold"/></DockPanel>
  <TextBlock Name="summary" Grid.Row="1" Margin="0,0,0,10" Foreground="#607785" FontSize="12" Text="先导入一段录像或整个文件夹"/>
  <ListBox Grid.Row="2" Name="items" Background="White" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
@@ -113,6 +113,9 @@ Title="VALCUT   ·   无畏契约集锦" Width="1270" Height="850" MinWidth="101
  <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
  <DockPanel Margin="0,0,0,10">
  <Button DockPanel.Dock="Right" Name="source" Content="查看原片" Padding="12,6"/>
+ <Border Name="gradePanel" DockPanel.Dock="Right" Visibility="Collapsed" Background="#D8F3EB" CornerRadius="6" Padding="12,5" Margin="6,0,10,0">
+  <TextBlock Name="grade" FontSize="13" FontWeight="SemiBold" Foreground="#116D59" VerticalAlignment="Center"/>
+ </Border>
  <TextBlock Name="heading" FontSize="18" FontWeight="Bold" Text="片段预览" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
  </DockPanel>
  <Border Grid.Row="1" Background="#0B1820" CornerRadius="5">

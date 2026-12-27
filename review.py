@@ -4,6 +4,7 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 from detect import similar, norm
+from combat import adaptive, rating
 from media import load, save, ROOT, fingerprint, checkpoint
 
 def tc(seconds):
@@ -78,6 +79,11 @@ def contact(work,row,hud):
     finally:
         cap.release()
 
+def ability_icon(line,mask):
+    if mask is None or any(a<b for a,b in zip(line.shape,mask.shape)):return False
+    gray=cv.subtract(cv.cvtColor(line,cv.COLOR_BGR2GRAY),155)
+    return cv.minMaxLoc(cv.matchTemplate(gray,mask,cv.TM_CCOEFF_NORMED))[1]>.76
+
 def coalesce(batch,rec,work,hud):
     # HUD rows can remain visible after a flash or disappear during scrolling.
     # Keep a simultaneous second row for the same victim after a resurrection.
@@ -99,9 +105,11 @@ def coalesce(batch,rec,work,hud):
             top=y+d*event['row']
             portrait=im[top+3:top+h-3,r-54:r-5]
             matches=[]
+            template=ROOT/'models'/'ability.npy'
+            mask=np.load(template,allow_pickle=False) if template.exists() else None
             for j in range(rows):
                 line=im[y+d*j:y+d*j+h,x:r]
-                if active(line) and cv.matchTemplate(line[3:-3,-54:-5],portrait,cv.TM_CCOEFF_NORMED)[0,0]>.83:
+                if active(line) and not ability_icon(line,mask) and cv.matchTemplate(line[3:-3,-54:-5],portrait,cv.TM_CCOEFF_NORMED)[0,0]>.83:
                     matches.append(j)
             if len(matches)<2:
                 continue
@@ -109,9 +117,27 @@ def coalesce(batch,rec,work,hud):
             names=[j for j in matches if similar(read_line(reader,im[y+d*j:y+d*j+h,x:r])[0][0],event['killer'])]
             if len(names)<2:
                 continue
-            event=dict(event,row=max(names))
+            event=dict(event,row=max(names),repeat_confirmed=True)
         kept.append(event)
     return kept
+
+def lingering_row(cap,previous,current,old,line,rec,hud,views):
+    """Require uninterrupted visual evidence across a round-score update."""
+    if (not previous['score'] or not current['score'] or previous['row']!=current['row']
+            or not similar(previous['victim'],current['victim'])
+            or not same_view(previous,current,views)):return False
+    x,y,r,h,d,_=hud['feed']
+    top=y+d*current['row']
+    # The left side contains transparent background that changes as the player turns.
+    def matches(patch):
+        return (cv.matchTemplate(patch[3:-3,-345:],old[3:-3,-345:],cv.TM_CCOEFF_NORMED)[0,0]>.86
+                and cv.matchTemplate(patch[3:-3,-54:],old[3:-3,-54:],cv.TM_CCOEFF_NORMED)[0,0]>.85)
+    if not matches(line):return False
+    rate=rec['rate']
+    for n in range(round(previous['seen']*rate)+1,round(current['seen']*rate)):
+        im=frame_at(cap,n/rate,rate)
+        if not matches(im[top:top+h,x:r]):return False
+    return True
 
 def reconcile(data,rec,work,hud):
     """A round-winning feed row can arrive one sample after the score changes."""
@@ -122,6 +148,7 @@ def reconcile(data,rec,work,hud):
     events=[]
     previous=None
     ability=None
+    lingering=[]
     try:
         for e in data['events']:
             if not e['mine']:
@@ -131,13 +158,18 @@ def reconcile(data,rec,work,hud):
             im=frame_at(cap,e['seen'],rec['rate'])
             top=y+d*e['row']
             line=im[top:top+h,x:r]
-            if mask is not None and h>=mask.shape[0]:
-                gray=cv.subtract(cv.cvtColor(line,cv.COLOR_BGR2GRAY),155)
-                if cv.minMaxLoc(cv.matchTemplate(gray,mask,cv.TM_CCOEFF_NORMED))[1]>.76:
-                    # Keep the fight for timing only. It must never enter kill evidence.
-                    ability=e
-                    continue
+            if ability_icon(line,mask):
+                # A late ultimate can also finish a fight with no subsequent kill.
+                ability=e
+                if (previous and e['score'] and e['score']==previous['score']
+                        and 0<e['time']-previous['time']<=3 and same_view(previous,e,data['views'])):
+                    previous['ability_after']=e['seen']
+                continue
+            e=dict(e)
             if previous and similar(e['pov'],previous['pov']) and e['score']!=previous['score'] and e['time']-previous['time']<4:
+                if lingering_row(cap,previous,e,old,line,rec,hud,data['views']):
+                    lingering.append(dict(time=e['time'],original=previous['time']))
+                    continue
                 # Require a matching portrait AND previous weapon/name still on screen.
                 for j in range(e['row']):
                     patch=im[y+d*j:y+d*j+h,x:r]
@@ -154,17 +186,20 @@ def reconcile(data,rec,work,hud):
             events.append(e)
     finally:
         if cap is not None: cap.release()
-    return dict(data,events=events)
+    return dict(data,events=events,lingering=lingering)
 
 def build(records,results,work,cfg):
     rows=[]
     leads=[]
     (work/'thumbs').mkdir(exist_ok=True)
     excluded=[]
+    diagnostics=[]
     for rec,data in zip(records,results,strict=True):
         checkpoint()
         print(tr('整理候选和缩略图  ')+Path(rec['source']).name,flush=True)
         data=reconcile(data,rec,work,cfg['hud'])
+        diagnostics.append(dict(key=rec['key'],audio=data.get('audio_status','unavailable'),
+                                rechecks=data.get('rechecks',[]),lingering=data['lingering']))
         scored=[(e['time'],e['score']) for e in data['events'] if e['mine'] and e['score']]
         if any(len({s for t,s in scored if start<=t<start+60})>=4 for start,_ in scored):
             excluded.append(dict(source=rec['source'],reason='60 秒内出现至少四组比分，疑似跳剪或快进',events=data['events']))
@@ -186,6 +221,8 @@ def build(records,results,work,cfg):
             if rec['duration']-last<.9: flags.append('结尾较短')
             if '' in victims: flags.append('被击杀者文字不清')
             if len(set(victims))<count: flags.append('有重复名字，核对复活或重播')
+            if any(e.get('repeat_confirmed') for e in batch):flags.append('同时出现两条同名击杀，请核对复活')
+            if any(e.get('recovered') for e in batch):flags.append('二次识别补回，请核对击杀栏')
             if count>5: flags.append('超过五杀，核对回放')
             if len(set(e['score'] for e in data['events'] if e['mine']))>=4 and rec['duration']<300:
                 flags.append('疑似已有剪辑，检查跳切')
@@ -208,24 +245,35 @@ def build(records,results,work,cfg):
                      first=first,last=last,first_tc=tc(first),last_tc=tc(last),duration=rec['duration'],
                      limits=[left,right],events=batch,flags=flags,confidence=round(conf*(.7 if not score else 1),3),
                      selected=False,thumbnail=f'thumbs/{ident}.jpg',evidence=f'thumbs/{ident}-feed.jpg')
+            row.update(rating(batch))
+            row['classic_cuts']=windows(row,'classic',cfg['styles']['clean'])
+            row['cuts']=adaptive(row,data['trace']) if data.get('trace') else row['classic_cuts']
             contact(work,row,cfg['hud'])
             rows.append(row)
     for r in rows:
         r['banners']=[b['text'] for b in leads if b['source']==r['source'] and r['last']-1<=b['time']<=r['last']+20
                       and not any(q['source']==r['source'] and r['last']<q['first']<=b['time'] for q in rows)]
+        if r['score'] and r['kills']<5 and any(
+                any(key in text.upper() for key in ('王牌','ACE','五杀','一人团灭','五连绝世'))
+                for text in r['banners']):
+            r['flags'].append('出现 ACE 横幅，击杀数不足五次，请核对视角和击杀栏')
         r['eligible']=bool(r['first']>0 and not any('疑似不完整' in s for s in r['flags']))
         r['multi']=bool(r['score'] and r['kills']>=3)
-        r['cuts']=windows(r,'smart',cfg['styles']['clean'])
+    save(work/'diagnostics.json',diagnostics)
     save(work/'quarantine.json',excluded)
     save(work/'banner_leads.json',leads)
     return rows
 
 def windows(r,cut,p):
     """Keep short fights together. Long pauses get separate lead-in and tail handles."""
+    if cut=='smart' and r.get('cuts'):return r['cuts']
+    if cut=='classic' and r.get('classic_cuts'):return r['classic_cuts']
     left,right=r['limits']
     events=r['events']
     if cut=='continuous':
-        return [[max(left,lead(events[0])-p['pre']),min(right,max(r['last']+p['post'],events[-1]['seen']+.25))]]
+        tail=events[-1].get('ability_after',0)
+        return [[max(left,lead(events[0])-p['pre']),min(right,max(r['last']+p['post'],
+                 events[-1]['seen']+.25,tail+1.25 if tail else 0))]]
     clusters=[]
     for e in events:
         if not clusters or lead(e)-clusters[-1][-1]['time']>FIGHT_GAP:
@@ -254,7 +302,7 @@ def timeline(rows,style,cfg):
     for r in rows:
         if not r['selected']: continue
         if mode=='multi' and (r['kills']<3 or not r['score']):raise ValueError(tr('多杀版仅接受同回合至少三杀 ')+r['id'])
-        for start,end in windows(r,cut,cfg['styles']['clean'] if cut=='smart' else p):
+        for start,end in windows(r,cut,cfg['styles']['clean'] if cut!='continuous' else p):
             segments.append(dict(id=r['id'],source=r['source'],player=r['player'],kills=r['kills'],ace=r['ace'],start=start,end=end))
     return dict(version=2,mode=mode,quality=quality,cut=cut,style=style,settings=p,segments=segments)
 
@@ -264,14 +312,14 @@ def revision(rows):
 
 def publish(work,rows):
     save(work/'candidates.json',rows)
-    columns='id source player score first_tc last_tc kills ace confidence live multi eligible selected flags thumbnail evidence'.split()
+    columns='id source player score first_tc last_tc kills ace confidence live multi eligible selected flags thumbnail evidence highlight headshots fast_kills min_hp solo_vs'.split()
     with (work/'candidates.csv').open('w',newline='',encoding='utf-8-sig') as f:
         out=csv.DictWriter(f,columns,extrasaction='ignore')
         out.writeheader()
         for r in rows:
             item=dict(r,flags=' / '.join(r['flags']),live=r.get('live',False),multi=r.get('multi',r['kills']>=3 and bool(r['score'])))
             for k in columns:
-                if isinstance(item[k],str) and item[k].startswith(('=', '+','-','@')):
+                if isinstance(item.get(k),str) and item[k].startswith(('=', '+','-','@')):
                     item[k]="'"+item[k]
             out.writerow(item)
     cards=[]
@@ -282,10 +330,14 @@ def publish(work,rows):
         link=esc(Path(r['source']).as_uri())
         start=max(r.get('limits',[0])[0],lead(r['events'][0])-3 if r.get('events') else r['first']-3)
         end=min(r['duration'],r['last']+2.5)
+        if r.get('cuts'):
+            start=min(start,r['cuts'][0][0])
+            end=max(end,r['cuts'][-1][1])
+        grade=f" · {r['highlight']}/100" if 'highlight' in r else ''
         banners=r.get('banners',[])
         flags=esc('　'.join(r['flags']+banners))
         english=esc('　'.join([english_flag(flag) for flag in r['flags']]+banners))
-        cards.append(f"""<article data-multi="{int(r.get('multi',r['kills']>=3 and bool(r['score'])))}" data-n="{r['kills']}"><div class="meta"><label><input type=checkbox value="{r['id']}" {'checked' if r['selected'] else ''} {'' if r.get('eligible',True) else 'disabled'}> {r['id']}　<strong>{label}</strong>　{esc(r['player'])}</label>
+        cards.append(f"""<article data-multi="{int(r.get('multi',r['kills']>=3 and bool(r['score'])))}" data-n="{r['kills']}"><div class="meta"><label><input type=checkbox value="{r['id']}" {'checked' if r['selected'] else ''} {'' if r.get('eligible',True) else 'disabled'}> {r['id']}　<strong>{label}{grade}</strong>　{esc(r['player'])}</label>
         <span>{esc(r['score'])}　{r['first_tc']} – {r['last_tc']}　OCR {r['confidence']:.0%}</span></div>
         <div class="row"><video controls preload="none" poster="{r['thumbnail']}" src="{link}#t={start},{end}"></video>
         <div><img loading="lazy" src="{r['evidence']}" alt="时间 / 视角名 / 击杀行"><p class="warn" data-en="{english}">{flags}</p>
@@ -343,6 +395,9 @@ def validate(rows,plan,allowed):
             raise ValueError(tr('原片已更改，请重新扫描'))
     for ident,spans in ranges.items():
         for e in lookup[ident]['events']:
+            if e.get('ability_time') is not None and not any(
+                    lo<=max(lookup[ident]['limits'][0],lead(e)-.45) and hi>=e['seen'] for lo,hi in spans):
+                raise ValueError(tr('剪切点截断或遗漏击杀 ')+ident)
             if not any(lo<=max(0,e['time']-.45) and hi>=e['seen'] for lo,hi in spans):
                 raise ValueError(tr('剪切点截断或遗漏击杀 ')+ident)
     if not seen:

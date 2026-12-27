@@ -107,6 +107,122 @@ class AbilityTiming(unittest.TestCase):
         self.assertEqual(len(windows(dict(events=kills,limits=[0,20]),'smart',p)),1)
         self.assertEqual(windows(dict(events=kills[1:],limits=[7,20]),'smart',p)[0][0],7)
 
+class Combat(unittest.TestCase):
+    def row(self,*events):
+        return dict(events=list(events),rate=4,limits=[0,35],first=events[0]['time'],
+                    last=events[-1]['time'],ace=False)
+
+    def test_sound_or_camera_alone_do_not_extend_a_kill(self):
+        from combat import adaptive
+        r=self.row(event(12))
+        for cue in ([30,0,0,1],[30,0,0,0]):
+            self.assertEqual(adaptive(r,[cue]*140),[[10.05,13.85]])
+
+    def test_sustained_fire_extends_both_edges(self):
+        from combat import adaptive
+        r=self.row(event(12))
+        frames=[[10,0,0,0]]*140
+        frames[36:57]=[[10,1,0,1]]*21
+        self.assertEqual(adaptive(r,frames),[[7.05,14.95]])
+        self.assertEqual(r['timing'][0]['burst'],[9,14])
+
+    def test_idle_gaps_and_clutch(self):
+        from combat import adaptive
+        r=self.row(event(6),event(15))
+        frames=[[10,0,0,0]]*140
+        self.assertEqual(len(adaptive(r,frames)),2)
+        r['events'][1]['alive_before']=[1,3]
+        self.assertEqual(len(adaptive(r,frames)),1)
+        r['events'][1]['alive_before']=[2,2]
+        self.assertEqual(len(adaptive(r,[[15,1,0,0]]*140)),1)
+
+    def test_anchor_and_limits(self):
+        from combat import adaptive
+        r=self.row(dict(event(11),ability_time=8.5,ability_after=13))
+        r['limits']=[6.25,14]
+        self.assertEqual(adaptive(r,[[20,0,0,0]]*140),[[6.25,14]])
+        self.assertEqual(r['first'],11)
+
+    def test_rating_optional_hud(self):
+        from combat import rating
+        hits=[event(1),event(3),event(11)]
+        base=rating(hits)
+        self.assertEqual(base['fast_kills'],1)
+        self.assertIsNone(base['min_hp'])
+        hits[2].update(headshot=True,hp_before=15,alive_before=[1,2])
+        info=rating(hits)
+        self.assertEqual((info['headshots'],info['solo_vs'],info['min_hp']),(1,2,15))
+        self.assertGreater(info['highlight'],base['highlight'])
+        self.assertLessEqual(rating(hits*5)['highlight'],100)
+
+    def test_audio_optional_and_cancel(self):
+        from combat import sound,audio_peaks
+        import numpy as np
+        rec=dict(audio=['aac'],rate=4,duration=10,source='fake.mp4')
+        self.assertEqual(sound(rec,[],[],1),'unavailable')
+        with patch('combat.run',side_effect=RuntimeError()):
+            self.assertEqual(sound(rec,[event(4)],[],0),'unavailable')
+        with patch('combat.run',side_effect=InterruptedError()):
+            with self.assertRaises(InterruptedError):sound(rec,[event(4)],[],0)
+        raw=np.zeros(8000,dtype='<i2')
+        raw[4000:4400]=12000
+        self.assertEqual(audio_peaks(raw.tobytes(),4),[2])
+
+    def test_two_pass_requires_same_name_and_pov(self):
+        from detect import Tracker
+        import numpy as np
+        from unittest.mock import Mock
+        cfg=load(ROOT/'config.json')
+        cfg['input_mode']='replay'
+        cfg['hud']['feed'][-1]=1
+        ocr=Mock()
+        ocr.recognize.return_value=('100',.99)
+        im=np.random.default_rng(28).integers(0,255,(1080,1920,3),dtype=np.uint8)
+        def replay(names,switched=False):
+            tracker=Tracker(ocr,cfg,4)
+            if switched:tracker.views=[(1.1,'Bob')]
+            answers=[(('',0),'')]*4+[((k,.98),'Enemy') for k in names]
+            with patch('detect.active',side_effect=[False]*4+[True]*8),patch('detect.banner',return_value=''), \
+                 patch('detect.read_pov',return_value=('Alice',.99)),patch('detect.read_score',return_value='4-2'), \
+                 patch('detect.read_line',side_effect=answers):
+                for n in range(12):tracker.frame(im,n)
+            return tracker
+        ok=replay(['Alice']*3)
+        self.assertEqual(len(ok.events),1)
+        self.assertTrue(ok.events[0]['recovered'])
+        self.assertEqual(ok.events[0]['time'],1)
+        self.assertEqual(replay(['Alice','Bob','Bob']).events,[])
+        self.assertEqual(replay(['Alice']*3,True).events,[])
+
+    def test_round_end_lingering_requires_uninterrupted_match(self):
+        import numpy as np
+        from review import lingering_row
+        rng=np.random.default_rng(7)
+        feed=rng.integers(0,255,(34,600,3),dtype=np.uint8)
+        a=dict(event(46),row=0,victim='Enemy')
+        b=dict(event(47.5,score='5-2'),row=0,victim='Enemy')
+        def check():
+            return lingering_row(None,a,b,feed,feed,dict(rate=4),dict(feed=[0,0,600,34,34,2]),[])
+        with patch('review.frame_at',return_value=feed):self.assertTrue(check())
+        with patch('review.frame_at',return_value=np.zeros_like(feed)):self.assertFalse(check())
+        b['victim']='Other'
+        self.assertFalse(check())
+
+    def test_only_simultaneous_rows_confirm_repeated_victim(self):
+        from review import coalesce
+        import numpy as np
+        rec=dict(proxy='test',rate=4)
+        hits=[dict(event(1),victim='B',row=0),dict(event(4),victim='B',row=1)]
+        line=np.random.default_rng(4).integers(0,255,(34,600,3),dtype=np.uint8)
+        hud=dict(feed=[0,0,600,34,34,2])
+        for active,count_expected in (([False,True],1),([True,True],2)):
+            with patch('review.cv.VideoCapture'),patch('review.frame_at',return_value=np.vstack([line,line])), \
+                 patch('detect.Reader'),patch('detect.active',side_effect=active), \
+                 patch('detect.read_line',return_value=(('Alice',.97),'B')):
+                found=coalesce(hits,rec,ROOT,hud)
+                self.assertEqual(len(found),count_expected)
+                if len(found)==2:self.assertTrue(found[1]['repeat_confirmed'])
+
 class Approval(unittest.TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory(dir=ROOT)

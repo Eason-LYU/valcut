@@ -338,5 +338,17 @@
   "已是最新或更高版本。GitHub 正式版  ": "Up to date or ahead. GitHub release  ",
   "已取消更新操作": "Update cancelled",
   "更新失败，请检查网络或查看发布页。": "Update failed. Check your connection or visit Releases.",
-  "安装前请保存工作。更新不会移动已有项目或模型。": "Save before installing. Existing projects and models stay in place."
+  "安装前请保存工作。更新不会移动已有项目或模型。": "Save before installing. Existing projects and models stay in place.",
+  "动态精剪": "Adaptive",
+  "经典精剪": "Classic",
+  "高分优先": "Top rated",
+  "精彩度 ": "Rating ",
+  "爆头估计 ": "Est. headshots ",
+  "快速连杀 ": "Fast follow-ups ",
+  "击杀前最低血量 ": "Lowest pre-kill HP ",
+  "残局估计 1 对 ": "Est. 1 vs ",
+  "仅供挑片参考，不影响击杀判定或导出顺序": "For review only. Kill counts and export order stay unchanged.",
+  "二次识别补回，请核对击杀栏": "Recovered by a second pass. Check the feed.",
+  "同时出现两条同名击杀，请核对复活": "Two simultaneous feed rows with the same victim. Check for a revive.",
+  "出现 ACE 横幅，击杀数不足五次，请核对视角和击杀栏": "ACE banner with fewer than five kills. Check POV and feed."
 }

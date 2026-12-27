@@ -16,6 +16,14 @@ Turn VALORANT replays and live POV recordings into highlight reels on your PC. R
 4. Eligible clips are preselected with duplicate checks. Inspect timestamps and evidence before confirming export. Play with Space, jump to a kill with 1–9 and move between clips with the arrow keys. Press A to keep or X to skip. **Select unique clips** selects eligible clips and removes suspected duplicates. Check names, rounds and cut points before confirming. A saved draft does not approve a render.
 5. Choose **Confirm & export MP4**. The default is 1080p60 with trimmed gaps. Choose **Continuous** for uninterrupted footage from first to last kill. Original and Recap are landscape, Vertical is portrait. Quality options are 1080p30, 1080p60 and 1440p60. The first audio track is encoded as AAC stereo. VALCUT prefers NVENC and can use CPU encoding.
 
+## 1.3 pacing and review
+
+- **Adaptive** (smart, default) adjusts cut handles using changes in ammo, health, central motion and nearby audio transients. Visual cues still work when audio is unavailable. Sustained bursts, fast transfers and short last-player situations can stay together.
+- **Classic** uses the 1.2 timing rules. **Continuous** keeps the full span between kills. Recap always uses Continuous. Run detection again on older projects to compare the two trimming methods.
+- **Top rated** changes review order only. Hover over the rating for estimated headshots, follow-ups within three seconds, minimum observed pre-kill HP and replay team counts. Start with 10 points, add 12 per kill up to five, 4 per fast follow-up and headshot (each category capped at 12), 6 for HP at or below 40 and 8 for an estimated solo fight against two or more enemies. The total is capped at 100. Missing signals earn no points. Ratings never decide selection, kill counts or export order.
+- Unreadable persistent feed rows get another pass. Check flagged recoveries, repeated names, possible revives and banner mismatches. Clones, obscured HUDs and replay skips may still cause errors. Audio, ratings and banners alone cannot add kills.
+- candidates.json includes both trim plans and event timing evidence. diagnostics.json reports audio availability and OCR retries. Model review remains opt-in.
+
 Destroying the Phoenix ultimate does not count as a kill. When a real kill follows within 6.1 seconds in the same POV and round, preview and export include the preceding fight. Run detection again for older projects. Existing drafts and exports stay unchanged.
 
 Recommended for Windows 10 or 11 x64 with .NET Framework 4.8 and the [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe). Python and FFmpeg are included. Preview support depends on Windows codecs. HUD changes, hidden names, duplicate names and partial footage can affect detection. Switching the app language does not change OCR, names, evidence or selected clips.
@@ -50,7 +58,7 @@ Run in PowerShell from the installation folder. Replace the sample ID with a rea
 .\run.cmd --work D:\Review render D:\Exports\VALCUT.mp4
 ~~~
 
-Options include every or multi, clean / vertical / recap, compact / standard / high and smart / continuous. Use scan --sources-file files.json with a JSON array of absolute paths to scan selected recordings. Scanning supports --workers 1, 2 or 3. Review also supports --local gemma, --focus and --force. After approval, edit timeline.json before rendering. The validation step checks that every approved kill is covered. A desktop export rebuilds the timeline from the current selection.
+Options include every or multi, clean / vertical / recap, compact / standard / high and smart / classic / continuous. Use scan --sources-file files.json with a JSON array of absolute paths to scan selected recordings. Scanning supports --workers 1, 2 or 3. Review also supports --local gemma, --focus and --force. After approval, edit timeline.json before rendering. The validation step checks that every approved kill is covered. A desktop export rebuilds the timeline from the current selection.
 
 See [build instructions](BUILD.md#english) and [third-party notices](THIRD-PARTY.md). VALCUT is an independent tool unaffiliated with Riot Games.
 
