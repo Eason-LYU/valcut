@@ -2,7 +2,7 @@
 from localize import tr
 import http.client, json, os, socket, subprocess, time, re, base64, secrets
 from contextlib import contextmanager
-from media import ROOT
+from media import ROOT,checkpoint
 from model_store import paths
 
 GEMMA_NAME='Gemma 4 12B IT Q4_K_M'
@@ -49,6 +49,7 @@ def engine(cfg,work):
         try:
             deadline=time.monotonic()+180
             while time.monotonic()<deadline:
+                checkpoint()
                 if p.poll() is not None:
                     raise RuntimeError(tr('模型服务启动失败，详情见 model-server.log'))
                 conn=http.client.HTTPConnection('127.0.0.1',port,timeout=2)

@@ -334,6 +334,67 @@ class Approval(unittest.TestCase):
         with self.assertRaises(ValueError):
             compose([r],dict(opts,omit={'KTEST':[0]},bounds={}),self.cfg,[])
 
+    def test_director_brief_and_guards(self):
+        from director import rules,clean
+        a=rules('一分钟左右，爆头和三杀以上，最精彩的 ACE 放最后，节奏快一点')
+        self.assertEqual((a['seconds'],a['minimum'],a['pace']),(60,3,'fast'))
+        self.assertTrue(a['union'] and a['ace_last'] and a['headshot'])
+        b=rules('把今天所有录像里的狙击枪击杀剪出来，保留开枪之前的瞄准过程。')
+        self.assertTrue(b['aim'] and b['sniper'] and b['today'])
+        self.assertTrue(rules("Today's sniper kills, keep the aim")['today'])
+        self.assertEqual(rules("三十秒，仅三杀以上，完整交火")['seconds'],30)
+        self.assertEqual(rules("45 seconds, 3 kills or more, fast")['pace'],'fast')
+        for bad in (dict(ids=['KTEST']),dict(minimum=0),dict(seconds=-1),dict(aim='true'),dict(pace='bogus')):
+            with self.assertRaises(ValueError):clean(bad)
+        with self.assertRaises(ValueError):rules('不要爆头')
+        with self.assertRaises(ValueError):rules('')
+
+    def test_director_scope_and_pinning(self):
+        from director import propose,rules
+        opts=dict(ids=['KTEST','KACE','KACE2'],mode='every',style='clean',quality='standard',cut='continuous',effect='auto',level=25)
+        ace=dict(self.rows[0],id='KACE',kills=5,ace=True,events=[event(t) for t in (4,8,12,16,20)],highlight=96)
+        rows=self.rows+[ace,dict(ace,id='KACE2',highlight=100)]
+        result=propose(rows,opts,self.cfg,rules('三杀以上，最好的 ACE 放最后，60秒'))
+        self.assertEqual(result['options']['ids'],['KACE','KACE2'])
+        self.assertEqual(result['pinned'],'KACE2')
+        self.assertEqual(result['kills'],10)
+        result=propose(rows,opts,self.cfg,rules('三杀以上，最好的 ACE 放最后，15秒'))
+        self.assertEqual(result['options']['ids'],['KACE2'])
+        self.assertFalse((self.work/'approved.json').exists())
+
+    def test_director_filtered_evidence(self):
+        from director import propose,rules
+        opts=dict(ids=['KTEST'],mode='every',style='clean',quality='standard',cut='continuous',effect='cut',level=25)
+        self.rows[0]['events'][0]['headshot']=True
+        out=propose(self.rows,opts,self.cfg,rules('只要爆头'))
+        self.assertEqual(out['options']['omit']['KTEST'],[1])
+        self.assertEqual(out['kills'],1)
+        with self.assertRaises(ValueError):propose(self.rows,opts,self.cfg,rules('狙击枪击杀'))
+        sniper=propose(self.rows,opts,self.cfg,rules('狙击枪，保留瞄准'),{('KTEST',1)})
+        self.assertEqual(sniper['options']['omit']['KTEST'],[0])
+        self.assertEqual(sniper['options']['bounds']['KTEST-1'][0],15)
+        with self.assertRaises(ValueError):propose(self.rows,dict(opts,mode='multi'),self.cfg,rules('只要爆头'))
+        self.assertEqual(len(self.rows[0]['events']),2)
+
+    def test_director_rules_offline(self):
+        from director import direct
+        opts=dict(ids=['KTEST'],mode='every',style='clean',quality='standard',cut='continuous',effect='auto',level=25)
+        save(self.work/'director.request.json',dict(options=opts,prompt='保留完整交火'))
+        with patch('director.engine') as start:
+            direct(self.work,self.cfg,'rules')
+            start.assert_not_called()
+        self.assertFalse((self.work/'montage.request.json').exists())
+        self.assertTrue((self.work/'director.proposal.json').exists())
+        self.assertFalse((self.work/'approved.json').exists())
+
+    def test_worker_cap(self):
+        from media import worker_cap
+        self.assertEqual(worker_cap(3,12,12000,8000),3)
+        self.assertEqual(worker_cap(3,12,2000,8000),1)
+        self.assertEqual(worker_cap(3,12,8000,1300),1)
+        self.assertEqual(worker_cap(3,12,12000,None),2)
+        self.assertEqual(worker_cap(1,12,12000,8000),1)
+
     def test_no_automatic_render(self):
         with self.assertRaises(ValueError):render(self.work,self.work/'out.mp4',self.cfg)
     def test_batch_restores_original_order(self):

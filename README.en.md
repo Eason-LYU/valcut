@@ -8,6 +8,15 @@
 
 Turn VALORANT replays and live POV recordings into highlight reels on your PC. Review the evidence for each kill, pick clips and export from the original recordings. No manual timestamps required.
 
+## 1.5 AI Director
+
+Open **Editor → AI Director**. Choose Quick rules, local Qwen or local Gemma and generate a plan. Check the interpreted conditions, clip order, approximate duration and skips. **Apply to timeline** rebuilds cuts and can be undone. Replanning may restore previously omitted events within a round. Removed rounds stay out. Preview and confirm before exporting.
+
+- Try “About 60 seconds, headshots or 3 kills and up, fast pace, best ACE last.” OR includes complete qualifying rounds plus individual headshots. AND selects headshots inside qualifying rounds. Multi still requires at least three retained kills per round. Use All in review to include singles.
+- Try “Today's sniper kills, keep the aim.” Today uses local modification dates and only rounds in the current editor. This experimental filter samples up to five pre-kill frames for a scope, then checks a scoped frame and the feed with a local vision model. It aims for five seconds of lead-in. No-scopes, quick scopes and unreadable icons may be missed. Review the matches.
+- Quick rules handle common positive filters without loading a model. The app computes the edit from existing evidence. Timing is approximate and music accents can shift shot starts. Available RAM, GPU memory and CPU cores limit concurrent proxy creation unless you set `--workers`. Audio peaks are reused from the project's `waves` directory.
+- CLI users can run `highlights.py --work <folder> director --backend rules` or choose `qwen` or `gemma`. In `director.request.json`, set `prompt` to your brief and `options` to the contents of `montage.request.json`. Review `director.proposal.json`, then use its `options` as the new montage request before previewing.
+
 ## 1.4 Editor
 
 Open **Editor** from the library or the review screen. The lower track shows a game audio waveform and gold kill markers. Scrub the ruler or waveform, zoom using + and −, drag edges to trim and drag a clip center to move its entire round. Click a numbered event to jump, × to omit, or ↶ to restore. Original evidence stays intact. Multi requires at least three retained kills. Overlapping events may be inseparable.

@@ -112,7 +112,7 @@ def edit_segments(originals, plan, opts):
 
 
 def layout(work,cfg):
-    """Cache 40 peak pairs per second, only for selected windows and the chosen stream."""
+    """Cache 40 peak values per second, only for selected windows and the chosen stream."""
     plan = build(work,cfg)
     cache = work/'waves'
     cache.mkdir(exist_ok=True)

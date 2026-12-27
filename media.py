@@ -186,6 +186,37 @@ def _prepare_one(i,path,count,folder,fps,prior):
     return rec,time.perf_counter()
 
 
+def worker_cap(requested,cores,ram_mb,gpu_mb):
+    limit = min(3,max(1,int(requested)))
+    if cores <= 4 or ram_mb < 4096 or (gpu_mb is not None and gpu_mb < 2048):
+        return 1
+    if cores < 8 or ram_mb < 8192 or gpu_mb is None or gpu_mb < 4608:
+        limit = min(limit,2)
+    return limit
+
+
+def auto_workers(requested):
+    """Cap parallel proxy decoders using free memory at launch. Explicit CLI overrides win."""
+    ram,gpu=0,None
+    if os.name=='nt':
+        import ctypes
+        class Status(ctypes.Structure):
+            _fields_=[('size',ctypes.c_uint32),('load',ctypes.c_uint32),('total',ctypes.c_uint64),
+                      ('available',ctypes.c_uint64),('rest',ctypes.c_uint64*5)]
+        mem=Status()
+        mem.size=ctypes.sizeof(Status)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+            ram=mem.available//1048576
+    if shutil.which('nvidia-smi'):
+        try:
+            values=subprocess.check_output(['nvidia-smi','--query-gpu=memory.free','--format=csv,noheader,nounits'],
+                                           timeout=3,stderr=subprocess.DEVNULL)
+            gpu=int(values.splitlines()[0])
+        except (ValueError,IndexError,OSError,subprocess.SubprocessError):
+            pass
+    return worker_cap(requested,os.cpu_count() or 1,ram,gpu)
+
+
 class ProxyBatch:
     """Keep decode ahead of OCR. Restore original order before round grouping."""
     def __init__(self,paths,work,fps,workers=1,prior=None):

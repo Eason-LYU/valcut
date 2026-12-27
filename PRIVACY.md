@@ -4,6 +4,8 @@
 
 ## 电脑上保存的内容
 
+剪辑工作台在项目目录保存时间轴、配乐路径、波形和预览。AI 导演将本次指令、筛选方案和可能的武器分类缓存在本机。导演功能不调用 Flash。
+
 - 素材箱保存文件路径和勾选状态。项目目录可能包含带语音的代理片、玩家昵称、击杀记录、截图、复核结果和时间轴。分享项目目录可能泄露这些内容。
 - 默认数据目录为 %LOCALAPPDATA%\VALCUT。旧版可沿用 %LOCALAPPDATA%\POV-Studio。可在设置中查看项目、导出和模型位置。任务日志记录时间、任务类型、结果和耗时，可在设置中关闭。关闭日志不会清除历史文件。
 - 卸载后保留项目和设置。如需删除，退出应用并备份原片，按实际设置删除不再需要的项目、缓存、日志、模型或导出文件。请勿删除与其他应用共用的文件。
@@ -21,6 +23,8 @@
 如需报告隐私问题，可在 [GitHub](https://github.com/Eason-LYU/valcut/issues) 描述已脱敏的复现步骤。请勿公开原片、姓名、密钥或完整日志。
 
 ## English
+
+The editor saves timelines, music paths, waveforms and previews locally. AI Director stores the brief, proposed edits and optional weapon classifications in the project directory and does not use Flash.
 
 VALCUT is a Windows desktop tool. The maintainers operate no footage collection service. There are no ads, usage telemetry or automatic publishing. The media bin stores paths and selections. Projects can contain proxies, names, screenshots, detections, review results and timelines. Treat the entire project directory as private.
 

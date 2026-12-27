@@ -24,7 +24,7 @@
    <Button Name="back" Content="素材与审核" Background="#161F29" Foreground="#B3C2D1"/>
    <Button Content="剪辑" Foreground="#6AE4C1" Background="#19423F" Name="editor" Margin="8,0"/>
    <Button Name="exportTab" Content="导出" Foreground="#C0D1DB" Background="#161F29"/>
-   <StackPanel Name="extras" Orientation="Horizontal" HorizontalAlignment="Center"/>
+   <StackPanel Name="extras" Orientation="Horizontal" HorizontalAlignment="Center"><Button Name="director" Content="AI 导演" Background="#344056" Foreground="#BAEBFF" Padding="20,8"/></StackPanel>
   </DockPanel>
  </Border>
  <Grid Grid.Row="1" Margin="10,10,10,0">

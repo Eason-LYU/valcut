@@ -422,6 +422,94 @@ partial class Studio {
     Get<Image>("still").Source=pic;if(frame>=0)Label("clock").Text="#"+(frame+1)+"   "+t.ToString("0.000")+" s";
    }catch(Exception e){Message(e.Message);}finally{stepping=false;}
   }
+  public class Intent {
+   public int seconds {get;set;} public int minimum {get;set;}
+   public bool headshot {get;set;} public bool union {get;set;} public bool sniper {get;set;}
+   public bool today {get;set;} public bool ace_last {get;set;} public bool aim {get;set;}
+   public bool best {get;set;} public string pace {get;set;}
+  }
+  public class Proposal {
+   public MixRequest options {get;set;} public Intent intent {get;set;}
+   public double seconds {get;set;} public int kills {get;set;} public int skipped {get;set;}
+   public string pinned {get;set;} public string[] labels {get;set;}
+  }
+  string Describe(Proposal p){
+   var q=p.intent;
+   var parts=new List<string>();
+   if(q.seconds>0)parts.Add(Lang.T("目标约 ")+q.seconds+"s");
+   if(q.today)parts.Add(Lang.T("今天修改的录像"));
+   if(q.headshot)parts.Add(Lang.T("爆头"));
+   if(q.minimum>1)parts.Add((q.union?Lang.T("或 "):"")+"≥ "+q.minimum+"K");
+   if(q.sniper)parts.Add(Lang.T("开镜狙击候选，需人工复核"));
+   if(q.aim)parts.Add(Lang.T("尽量保留前 5 秒瞄准"));
+   if(q.best)parts.Add(Lang.T("精彩度优先"));
+   if(q.ace_last)parts.Add(p.pinned==null?Lang.T("无完整 ACE"):Lang.T("压轴 ACE ")+p.pinned);
+   parts.Add(p.options.cut=="smart"?Lang.T("动态精剪"):Lang.T("首末杀连续"));
+   string result=String.Join("   ·   ",parts)+"\n\n"+
+    String.Format(Lang.T("{0} 个回合，{1} 杀，预计 {2} 秒，跳过 {3} 组难以分开的击杀"),p.labels.Length,p.kills,p.seconds,p.skipped);
+   return result+"\n"+String.Join("   →   ",p.labels);
+  }
+  string lastBrief="";
+  void Director(){
+   if(running)return;
+   Play(false);
+   var dialog=new Window{Title=Lang.T("AI 导演"),Owner=ui,Width=690,Height=595,MinWidth=520,MinHeight=460,
+    Background=Ink("#141F2A"),Foreground=Brushes.White,FontFamily=ui.FontFamily,FontSize=14,
+    WindowStartupLocation=WindowStartupLocation.CenterOwner,Resources=ui.Resources};
+   var body=new DockPanel{Margin=new Thickness(24)};dialog.Content=body;
+   var left=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
+   var go=new Button{Content=Lang.T("生成方案"),Padding=new Thickness(20,10,20,10)};
+   var accept=new Button{Content=Lang.T("采用到时间轴"),IsEnabled=false,Margin=new Thickness(10,0,0,0),Background=Ink("#60DEBA"),Foreground=Ink("#102C28"),Padding=new Thickness(20,10,20,10)};
+   left.Children.Add(go);left.Children.Add(accept);
+   DockPanel.SetDock(left,Dock.Bottom);body.Children.Add(left);
+   var top=new StackPanel();DockPanel.SetDock(top,Dock.Top);body.Children.Add(top);
+   top.Children.Add(new TextBlock{Text=Lang.T("AI 导演"),FontSize=23,FontWeight=FontWeights.Bold});
+   top.Children.Add(new TextBlock{Text=String.Format(Lang.T("在当前 {0} 个回合中重新选片。采用会重建切点，可撤销。"),order.Count),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,10),Foreground=Ink("#A9C3D1")});
+   var input=new TextBox{Text=lastBrief,Height=92,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MaxLength=600,
+    VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(12),Background=Ink("#0C151C"),Foreground=Brushes.White,CaretBrush=Brushes.White,BorderBrush=Ink("#3D685F")};
+   top.Children.Add(input);
+   var examples=new WrapPanel{Margin=new Thickness(0,8,0,12)};
+   foreach(string prompt in new[]{"一分钟左右，爆头或三杀以上，最好的一组 ACE 放最后，快节奏","今天的狙击枪击杀，保留瞄准过程","只要三杀以上，保留完整交火"}){
+    string brief=Lang.T(prompt);
+    var b=new Button{Content=brief.Substring(0,Math.Min(Lang.Code=="zh"?9:18,brief.Length))+"…",ToolTip=brief,Margin=new Thickness(0,0,7,0)};
+    b.Click+=(s,e)=>input.Text=brief;examples.Children.Add(b);
+   }
+   top.Children.Add(examples);
+   var models=new ComboBox{ItemsSource=new[]{Lang.T("快速规则 · 不加载模型"),"Qwen3-VL 8B  /  "+Lang.T("本地"),"Gemma 4 12B  /  "+Lang.T("本地")},
+    SelectedIndex=studio.backend==1&&studio.IsReady("gemma")?2:studio.IsReady("qwen")?1:studio.IsReady("gemma")?2:0};
+   top.Children.Add(models);
+   top.Children.Add(new TextBlock{Text=Lang.T("仅本机处理。狙击筛选需要本地模型，会漏掉未开镜击杀。单杀需在逐杀模式下选入。"),
+    TextWrapping=TextWrapping.Wrap,Foreground=Ink("#9AB5C6"),FontSize=12,Margin=new Thickness(0,8,0,12)});
+   var result=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Ink("#9DE4D1")};
+   body.Children.Add(new ScrollViewer{Content=result,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(0,0,0,12)});
+   Proposal proposal=null;
+   Action reset=()=>{accept.IsEnabled=false;proposal=null;result.Text="";};
+   input.TextChanged+=(s,e)=>reset();models.SelectionChanged+=(s,e)=>reset();
+   dialog.Closing+=(s,e)=>{if(running)e.Cancel=true;};
+   go.Click+=async(s,e)=>{
+    if(running){studio.B("cancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));return;}
+    if(String.IsNullOrWhiteSpace(input.Text)){input.Focus();return;}
+    reset();lastBrief=input.Text.Trim();
+    string backend=new[]{"rules","qwen","gemma"}[models.SelectedIndex];
+    if(backend!="rules"&&!studio.IsReady(backend)){result.Text=Lang.T("请先在设置中下载所选模型，或改用快速规则");return;}
+    running=true;studio.SetBusy(true);top.IsEnabled=false;
+    go.Content=Lang.T("停止任务");result.Text=Lang.T("正在本地核对选片条件…");
+    try{
+     var file=FileIn("director.request.json");
+     File.WriteAllText(file,studio.json.Serialize(new{prompt=lastBrief,options=Options()}));
+     await studio.Run(studio.work,"director --backend "+backend);
+     proposal=studio.json.Deserialize<Proposal>(File.ReadAllText(FileIn("director.proposal.json")));
+     result.Text=Describe(proposal);accept.IsEnabled=true;
+    }catch(OperationCanceledException){result.Text=Lang.T("操作已停止，已完成的本地缓存仍然保留");}
+     catch(Exception ex){result.Text=ex.Message;}
+     finally{running=false;studio.SetBusy(false);top.IsEnabled=true;go.Content=Lang.T("生成方案");}
+   };
+   accept.Click+=(s,e)=>dialog.DialogResult=true;
+   dialog.Loaded+=(s,e)=>input.Focus();
+   if(dialog.ShowDialog()==true&&proposal!=null){
+    Apply(studio.json.Serialize(proposal.options));Change(0);
+   }
+  }
   public MixWindow(Studio owner,List<Clip> picks,string testImage){
    studio=owner;pool=picks;request=FileIn("montage.request.json");preview=FileIn("montage.preview.mp4");
    using(var input=File.OpenRead(Path.Combine(owner.root,"Montage.xaml")))ui=(Window)XamlReader.Load(input);
@@ -449,6 +537,7 @@ partial class Studio {
    };
    Btn("make").Click+=(s,e)=>Make(false);Btn("save").Click+=(s,e)=>Make(true);
    Btn("exportTab").Click+=(s,e)=>{if(ready)Btn("save").Focus();else Make(false);};
+   Btn("director").Click+=(s,e)=>Director();
    Btn("back").Click+=(s,e)=>ui.Close();Btn("settings").Click+=(s,e)=>{ui.Close();studio.ShowModels();};
    Btn("stopTask").Click+=(s,e)=>studio.B("cancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    Btn("play").Click+=(s,e)=>Play(!playing);

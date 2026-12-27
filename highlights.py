@@ -6,7 +6,7 @@ from review import build,publish,approve,revision,timeline
 from render import render
 from vlm import verify
 from backends import local_config,model_files
-from media import data_root,user_config
+from media import data_root,user_config,auto_workers
 
 def scan_paths(source, manifest, include_edits=False):
     if manifest is not None:
@@ -62,6 +62,8 @@ def main():
     app.add_argument('--quality',choices=['compact','standard','high'])
     app.add_argument('--cut',choices=['smart','continuous','classic'])
     commands.add_parser('render').add_argument('output',type=Path)
+    director=commands.add_parser('director')
+    director.add_argument('--backend',choices=['rules','qwen','gemma'],default='rules')
     mix=commands.add_parser('montage')
     action=mix.add_mutually_exclusive_group()
     action.add_argument('--confirm-output',type=Path)
@@ -91,7 +93,7 @@ def main():
         if (work/'approved.json').exists():
             raise ValueError(tr('已有审核记录，请用 --work 指定新目录，以保护时间轴'))
         prior={} if args.refresh else previous_scans(work,paths,cfg['fps'])
-        batch=ProxyBatch(paths,work,cfg['fps'],args.workers or cfg.get('proxy_workers',2),prior)
+        batch=ProxyBatch(paths,work,cfg['fps'],args.workers or auto_workers(cfg.get('proxy_workers',2)),prior)
         data=detect_all(batch,work,cfg,args.refresh)
         records,data=batch.ordered(data)
         u=time.perf_counter()
@@ -125,6 +127,9 @@ def main():
         approve(work,cfg,sel['ids'] if sel is not None else args.ids,args.style or cfg['style'],
                 sel['revision'] if sel is not None else None)
         print(tr('已更新审核结果和时间轴'),work/'timeline.json')
+    elif args.command=='director':
+        from director import direct
+        direct(work,cfg,args.backend)
     elif args.command=='montage':
         from montage import montage,layout
         if args.layout:return layout(work,cfg)

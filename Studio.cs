@@ -374,7 +374,7 @@ partial class Studio {
   info.CreateNoWindow=true;info.UseShellExecute=false;info.WorkingDirectory=root;
   info.RedirectStandardOutput=info.RedirectStandardError=true;info.StandardOutputEncoding=info.StandardErrorEncoding=Encoding.UTF8;
   if(!String.IsNullOrEmpty(apiKey))info.EnvironmentVariables["GEMINI_API_KEY"]=apiKey;
-  bool canCancel=args.StartsWith("scan ")||args.StartsWith("verify ")||args.StartsWith("montage");
+  bool canCancel=args.StartsWith("scan ")||args.StartsWith("verify ")||args.StartsWith("montage")||args.StartsWith("director ");
   if(canCancel){
    cancelPath=Path.Combine(home,".stop-"+Guid.NewGuid().ToString("N"));
    info.EnvironmentVariables["POV_STUDIO_CANCEL"]=cancelPath;

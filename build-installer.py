@@ -3,7 +3,7 @@ from pathlib import Path
 from collections import defaultdict
 import argparse,hashlib,json,os,shutil,subprocess
 ROOT=Path(__file__).resolve().parent
-APP='VALCUT.exe Studio.xaml Montage.xaml Models.xaml montage.py run.cmd config.json catalog.json media.py detect.py combat.py ocr.py review.py review.html render.py model_store.py backends.py vlm.py evidence.py highlights.py README.md README.en.md BUILD.md THIRD-PARTY.md LICENSE PRIVACY.md CODE_SIGNING.md CONTRIBUTING.md i18n.json localize.py'.split()
+APP='VALCUT.exe Studio.xaml Montage.xaml Models.xaml montage.py director.py run.cmd config.json catalog.json media.py detect.py combat.py ocr.py review.py review.html render.py model_store.py backends.py vlm.py evidence.py highlights.py README.md README.en.md BUILD.md THIRD-PARTY.md LICENSE PRIVACY.md CODE_SIGNING.md CONTRIBUTING.md i18n.json localize.py'.split()
 
 def digest(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -31,7 +31,7 @@ def stage(assets):
         files.append(name)
     for name in APP:shutil.copyfile(ROOT/name,stage/name)
     files.append('installed.flag')
-    (stage/'installed.flag').write_text('VALCUT 1.4.0\n',encoding='ascii')
+    (stage/'installed.flag').write_text('VALCUT 1.5.0\n',encoding='ascii')
     # NSIS only sees this explicit list. Ignore any leftovers from earlier builds.
     data=defaultdict(list)
     dirs=set()
@@ -64,5 +64,5 @@ if __name__=='__main__':
         exe=args.compiler.resolve()
         env=dict(os.environ,NSISDIR=str(exe.parent.parent if exe.parent.name.lower()=='bin' else exe.parent))
         subprocess.run([str(exe),'/INPUTCHARSET','UTF8','/V2','setup.nsi'],cwd=ROOT,env=env,check=True)
-        setup=ROOT/'dist/VALCUT-1.4.0-Windows-x64-Setup.exe'
+        setup=ROOT/'dist/VALCUT-1.5.0-Windows-x64-Setup.exe'
         setup.with_suffix('.exe.sha256').write_text(digest(setup)+'  '+setup.name+'\n',encoding='ascii')
