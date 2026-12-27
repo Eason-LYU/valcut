@@ -11,7 +11,7 @@
 本仓库只存应用源码和依赖文件清单。准备依赖有两种方法。
 
 - 下载使用相同依赖清单的 Release 的安装程序，将其安装到本地。将该安装目录用作 --assets。构建脚本只取 dependencies.sha256 中列出的 runtime、tools、models 文件并逐一核验，不会读取用户数据目录。
-- 如发布页同时提供 VALCUT-runtime-1.5.0.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
+- 如发布页同时提供 VALCUT-runtime-1.6.0.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
 
 在克隆的源码根目录执行以下命令，按需替换路径。
 
@@ -39,7 +39,7 @@ Pop-Location
 
 ~~~powershell
 $dest = Join-Path $PWD 'build\test-install'
-Start-Process .\dist\VALCUT-1.5.0-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
+Start-Process .\dist\VALCUT-1.6.0-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
 & "$dest\run.cmd" doctor
 ~~~
 

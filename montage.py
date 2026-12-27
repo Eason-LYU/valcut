@@ -7,10 +7,12 @@ import numpy as np
 from localize import tr
 from media import checkpoint, fingerprint, load, run, save
 from review import lead, revision, timeline, validate
-from render import encode, _finish
+from render import encode, _finish, preview_join
+from rhythm import (speed_windows, mapping, offset, resample_peaks, motion_edits,
+                    energy_profile, music_cue, sections, recurring_sections)
 
 
-def accents(path, seconds):
+def accents(path, seconds, profile=False):
     """Pick local attacks in 10 ms steps. Quiet music has no forced beat grid."""
     raw = run('ffmpeg', '-i', path, '-t', seconds, '-map', '0:a:0', '-ac', 1,
               '-ar', 12000, '-f', 'f32le', '-')
@@ -36,7 +38,11 @@ def accents(path, seconds):
         else:
             hits.append(i)
     norm = max(float(np.percentile(flux[hits], 90)), .01) if hits else 1
-    return [((int(i)+2)/100, min(1., float(flux[i])/norm)) for i in hits], len(x)/12000
+    result=[((int(i)+2)/100, min(1., float(flux[i])/norm)) for i in hits]
+    if profile:
+        power=energy_profile(x,result)
+        return result,len(x)/12000,power,recurring_sections(x,power)
+    return result, len(x)/12000
 
 
 def arrange(rows):
@@ -129,16 +135,19 @@ def layout(work,cfg):
             pcm = np.pad(pcm[:(stop-t)*100],(0,max(0,(stop-t)*100-len(pcm))))
             peaks = np.abs(pcm.reshape(-1,100)).max(axis=1)
             save(path,np.rint(255*np.sqrt(peaks/32768)).astype(int).tolist())
-        s['wave'] = load(path)
+        s['wave'] = resample_peaks(load(path),s,plan['settings']['fps'],t/40)
     save(work/'montage.layout.json',plan)
 
 
-def compose(rows, opts, cfg, hits):
+def compose(rows, opts, cfg, hits, traces=None):
+    speed=opts.get('speed') or 'normal'
+    if speed not in ('normal','finish','adaptive') or opts.get('mix') not in (None,'plain','align','duck','both'):
+        raise ValueError(tr('无效参数'))
     ids = opts['ids']
     chosen = {r['id']: dict(r, selected=True) for r in rows if r['id'] in ids}
     if not ids or len(chosen) != len(ids):
         raise ValueError(tr('请明确指定一个或多个有效且不重复的候选 ID'))
-    if (opts['mode'] not in ('every','multi') or opts['effect'] not in ('auto','blur','dip','cut')
+    if (opts['mode'] not in ('every','multi') or opts['effect'] not in ('auto','blur','dip','cut','motion')
             or opts['quality'] not in ('compact','standard','high') or opts['style'] not in ('clean','vertical')
             or opts['cut'] not in ('smart','continuous') or opts['level'] not in (12,25,45)):
         raise ValueError(tr('无效参数'))
@@ -171,18 +180,24 @@ def compose(rows, opts, cfg, hits):
         right = min(first-1.2, s['start']+.52)
         anchor = events[-1]['time']
         now = cursor/fps
-        base = now + anchor - s['start']
+        ranges=speed_windows(s,r,events,speed,traces or {})
+        parts=mapping(s['start'],s['end'],ranges)
+        base=now+offset(parts,anchor)
+        if ranges:right=min(right,ranges[0][0]-.1)
         choices = [(strength - abs(t-base)*1.2, t) for t, strength in hits
-                   if left <= now+anchor-t <= right and abs(t-base) <= .52]
+                   if left <= s['start']+base-t <= right and abs(t-base) <= .52]
         if choices and s['token'] not in (opts.get('bounds') or {}):
-            beat = max(choices)[1]
-            s['start'] = round(now+anchor-beat, 6)
-            s['accent'] = beat
-        n = math.floor((s['end']-s['start'])*fps+1e-6)
+            beat=max(choices)[1]
+            s['start']=round(s['start']+base-beat,6)
+            parts=mapping(s['start'],s['end'],ranges)
+            s['accent']=beat
+        s['map']=parts
+        s['markers']=[round(offset(parts,t),6) for t in s['marks']]
+        n=math.floor(parts[-1][3]*fps+1e-6)
         if n < 2:
             raise ValueError(tr('片段长度不足'))
-        s.update(at=round(now,6), frames=n, impact=round(now+anchor-s['start'],6),
-                 in_room=first-s['start']-.55, out_room=s['start']+n/fps-tail-.35,
+        s.update(at=round(now,6), frames=n, impact=round(now+offset(parts,anchor),6),
+                 in_room=first-s['start']-.55, out_room=n/fps-offset(parts,tail)-.35,
                  fx_in='cut', fx_out='cut')
         cursor += n
     for i in range(1,len(segments)):
@@ -199,26 +214,52 @@ def compose(rows, opts, cfg, hits):
         if prev['id']==nxt['id']:
             prev['right'] = min(prev['right'],nxt['start'])
     validate(selected, plan, ids)
-    plan.update(duration=cursor/fps, revision=revision(rows), options=opts, audio_track=cfg['audio_track'])
+    plan.update(engine=16,duration=cursor/fps, revision=revision(rows), options=opts, audio_track=cfg['audio_track'])
     return plan
+
+
+def load_traces(work,rows,opts):
+    traces={}
+    if opts.get('speed')=='adaptive':
+        for row in rows:
+            if row['id'] not in opts['ids'] or row['key'] in traces:continue
+            path=work/'detections'/(Path(row['key']).name+'.json')
+            if path.is_file():
+                traces[row['key']]=load(path).get('trace',[])
+    return traces
 
 
 def build(work, cfg):
     opts = load(work/'montage.request.json')
     rows = load(work/'candidates.json')
-    plan = compose(rows, opts, cfg, [])
+    traces=load_traces(work,rows,opts)
+    plan = compose(rows, opts, cfg, [],traces)
     if opts.get('music'):
         path = Path(opts['music'])
         if not path.is_absolute() or not path.is_file() or path.suffix.lower() not in ('.mp3','.wav','.flac','.m4a','.ogg','.aac'):
             raise ValueError(tr('请选择本机音频文件'))
         key = fingerprint(path)
-        hits, duration = accents(path, math.ceil(plan['duration']+len(plan['segments'])*.52+1))
-        plan = compose(rows, opts, cfg, hits)
-        plan.update(music_key=key, music_seconds=min(duration,plan['duration']), accents=len(hits))
+        limit=math.ceil(plan['duration']+len(plan['segments'])*.52+1)
+        align=opts.get('mix') in ('align','both')
+        limit=max(limit,300) if align else limit
+        stats=work/f'music-v3-{key}-{limit}.json'
+        if stats.is_file():
+            hits,duration,energy,patterns=load(stats)
+        else:
+            hits,duration,energy,patterns=accents(path,limit,True)
+            save(stats,[hits,duration,energy,patterns])
+        cue=music_cue(energy,duration,plan,rows) if align else 0.
+        hits=[(round(t-cue,6),value) for t,value in hits if t>=cue]
+        plan=compose(rows,opts,cfg,hits,traces)
+        energy=energy[round(cue*4):round(cue*4)+math.ceil(plan['duration']*4)]
+        plan.update(music_key=key,music_seconds=min(duration-cue,plan['duration']),
+                    cue=cue,energy=energy,sections=sections(energy,patterns,cue),
+                    accents=sum(t<plan['duration'] for t,_ in hits))
+    if opts['effect']=='motion':motion_edits(work,plan,rows)
     return plan
 
 
-def produce(plan, output, cfg, preview):
+def produce(plan, output, cfg, preview, cache=None):
     if output.exists() or output.suffix.lower() != '.mp4':
         raise ValueError(tr('请指定尚不存在的 .mp4 输出路径'))
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -228,7 +269,11 @@ def produce(plan, output, cfg, preview):
         settings.update(width=w, height=h, cq=26)
     with TemporaryDirectory(dir=output.parent, prefix='valcut-mix-') as tmp:
         movie = Path(tmp)/'game.mov'
-        encode(dict(plan, settings=settings), movie, cfg, intermediate=True)
+        cfg=dict(cfg,retime=True)
+        if preview and cache is not None:
+            preview_join(dict(plan,settings=settings),movie,cfg,cache)
+        else:
+            encode(dict(plan, settings=settings), movie, cfg, intermediate=True)
         checkpoint()
         target = Path(tmp)/'mix.mp4'
         args = ['-n','-i',movie]
@@ -240,13 +285,40 @@ def produce(plan, output, cfg, preview):
             mix = (f"[1:a:0]aresample=48000,aformat=channel_layouts=stereo,atrim=duration={d},"
                    f"asetpts=PTS-STARTPTS,volume={opts['level']/100},afade=t=in:d=0.15,"
                    f"afade=t=out:st={d-fade}:d={fade}[music];"
-                   "[0:a][music]amix=inputs=2:duration=first:normalize=0,"
-                   "alimiter=limit=0.97:level=0:latency=1[a]")
-            args += ['-i',opts['music'],'-filter_complex',mix,'-map','0:v','-map','[a]']
+                   )
+            if opts.get('mix') in ('duck','both'):
+                # The original stereo game bus stays at unity. Its transients control only the music.
+                mix+=("[0:a]asplit=2[game][key];"
+                      "[music][key]sidechaincompress=threshold=0.045:ratio=5:attack=8:release=320:"
+                      "detection=peak:link=maximum[bed];[game][bed]")
+            else:
+                mix+="[0:a][music]"
+            mix+=("amix=inputs=2:duration=first:normalize=0,"
+                  "alimiter=limit=0.97:level=0:latency=1[a]")
+            args += ['-ss',plan.get('cue',0),'-i',opts['music'],'-filter_complex',mix,'-map','0:v','-map','[a]']
         else:
             args += ['-map','0:v','-map','0:a']
         run('ffmpeg', *args, '-c:v','copy','-c:a','aac','-b:a','256k','-movflags','+faststart',target)
         _finish(target,output,plan['duration'])
+
+
+def clear_preview_cache(work):
+    """Remove only intact generated preview pairs in this project's own cache."""
+    import re
+    folder=work/'preview-cache'
+    if not folder.is_dir() or folder.resolve()!=work.resolve()/'preview-cache':
+        return
+    for file in folder.glob('*.mov'):
+        checkpoint()
+        if not re.fullmatch('[a-f0-9]{64}[.]mov',file.name):continue
+        marker=file.with_suffix('.json')
+        if file.is_symlink() or marker.is_symlink() or not marker.is_file():continue
+        try:
+            if load(marker)!=fingerprint(file):continue
+        except (OSError,ValueError):
+            continue
+        file.unlink()
+        marker.unlink()
 
 
 def montage(work, cfg, output=None):
@@ -265,7 +337,7 @@ def montage(work, cfg, output=None):
     if output is None:
         with TemporaryDirectory(dir=work,prefix='montage-') as tmp:
             target = Path(tmp)/'preview.mp4'
-            produce(plan, target, cfg, True)
+            produce(plan, target, cfg, True, work/'preview-cache')
             checkpoint()
             target.replace(preview)
         plan['preview_key'] = fingerprint(preview)

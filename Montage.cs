@@ -18,6 +18,7 @@ partial class Studio {
   public string mode {get;set;} public string quality {get;set;} public string style {get;set;}
   public string cut {get;set;} public string music {get;set;} public string effect {get;set;}
   public Dictionary<string,int[]> omit {get;set;} public Dictionary<string,double[]> bounds {get;set;}
+  public string speed {get;set;} public string mix {get;set;}
   public int level {get;set;}
  }
  public class MixSettings {public int fps {get;set;}}
@@ -26,10 +27,13 @@ partial class Studio {
   public double min_end {get;set;} public double max_start {get;set;}
   public double left {get;set;} public double right {get;set;}
   public string token {get;set;} public int[] indices {get;set;}
+  public double[][] map {get;set;} public double[] markers {get;set;}
   public double[] marks {get;set;} public int[] wave {get;set;}
   public string id {get;set;} public double at {get;set;} public double? accent {get;set;}
  }
+ public class MusicSection {public double at {get;set;} public string kind {get;set;}}
  public class MixPlan {
+  public int[] energy {get;set;} public double cue {get;set;} public MusicSection[] sections {get;set;}
   public double duration {get;set;} public double music_seconds {get;set;}
   public MixSettings settings {get;set;}
   public MixSegment[] segments {get;set;}
@@ -57,7 +61,9 @@ partial class Studio {
   readonly Canvas track;
   readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(70)};
   readonly string request,preview;
-  readonly string[] effects={"auto","blur","dip","cut"};
+  readonly string[] effects={"auto","blur","dip","cut","motion"};
+  readonly string[] speeds={"normal","finish","adaptive"};
+  readonly string[] mixes={"plain","align","duck","both"};
   readonly int[] levels={12,25,45};
   readonly Stack<string> undo=new Stack<string>(),redo=new Stack<string>();
   Dictionary<string,int[]> omit=new Dictionary<string,int[]>();
@@ -77,7 +83,7 @@ partial class Studio {
     mode=studio.Index("mode")==0?"multi":"every",style=studio.Index("style")==1?"vertical":"clean",
     quality=new[]{"compact","standard","high"}[studio.Index("quality")],effect=effects[Box("fx").SelectedIndex],
     level=levels[Box("level").SelectedIndex],cut=Box("pace").SelectedIndex==0?"continuous":"smart",music=music,
-    omit=omit,bounds=bounds};
+    speed=speeds[Box("speed").SelectedIndex],mix=mixes[Box("mix").SelectedIndex],omit=omit,bounds=bounds};
   }
   void Auto(IEnumerable<Clip> source){
    order.Clear();order.AddRange(source.OrderBy(c=>c.highlight??0).ThenBy(c=>c.kills).ThenBy(c=>c.headshots));
@@ -92,10 +98,70 @@ partial class Studio {
     order.Clear();order.AddRange(saved.ids.Select(id=>pool.First(c=>c.id==id)));
     music=saved.music??"";bounds=saved.bounds??new Dictionary<string,double[]>();
     omit=saved.omit??new Dictionary<string,int[]>();
+    Box("speed").SelectedIndex=Math.Max(0,Array.IndexOf(speeds,saved.speed));
+    Box("mix").SelectedIndex=Math.Max(0,Array.IndexOf(mixes,saved.mix));
     Box("level").SelectedIndex=Math.Max(0,Array.IndexOf(levels,saved.level));
     Box("fx").SelectedIndex=Math.Max(0,Array.IndexOf(effects,saved.effect));
     Box("pace").SelectedIndex=saved.cut=="smart"?1:0;
    }finally{updating=false;}
+  }
+  static double SourceAt(MixSegment s,double t){
+   if(s.map!=null)foreach(var part in s.map)
+    if(t<=part[3])return part[0]+Math.Max(0,t-part[2])*part[4];
+   return Math.Min(s.end,s.start+t);
+  }
+  static double Delta(MixSegment s,double from,double to){
+   if(s.map==null)return to-from;
+   double dur=s.map.Last()[3];
+   double a=Math.Max(0,Math.Min(dur,from)),b=Math.Max(0,Math.Min(dur,to));
+   return SourceAt(s,b)-SourceAt(s,a)+(to-b)-(from-a);
+  }
+  void SmartEdit(){
+   if(running||updating)return;
+   // Reserve the most outstanding intact ACE or best surviving round for the end.
+   Func<Clip,double> score=c=>(c.highlight??0)*Count(c)/(double)Math.Max(1,c.kills);
+   var poolNow=order.ToList();
+   var finale=poolNow.OrderByDescending(c=>Badge(c)=="ACE").ThenByDescending(score).First();
+   poolNow.Remove(finale);order.Clear();
+   if(poolNow.Count>0){
+    var hook=poolNow.OrderByDescending(c=>score(c)+3*c.fast_kills-
+     Math.Min(10,Math.Max(0,c.last-c.first)/4)).First();
+    order.Add(hook);poolNow.Remove(hook);
+    while(poolNow.Count>0){
+     var prior=order.Last();
+     var next=poolNow.OrderBy(c=>score(c)+(prior.source==c.source?7:0)+(prior.player==c.player?3:0)).First();
+     order.Add(next);poolNow.Remove(next);
+    }
+   }
+   order.Add(finale);
+   updating=true;
+   try{Box("speed").SelectedIndex=2;Box("fx").SelectedIndex=4;Box("mix").SelectedIndex=3;}
+   finally{updating=false;}
+   Change(0);
+  }
+  void CacheSize(){
+   var dir=FileIn("preview-cache");
+   try{
+    long bytes=Directory.Exists(dir)?new DirectoryInfo(dir).EnumerateFiles("*.mov").Where(f=>f.Name.Length==68).Sum(f=>f.Length):0;
+    Btn("cached").Content=Lang.T("缓存 ")+(bytes/1048576.0).ToString("0.#")+" MB";
+    Btn("cached").IsEnabled=!running&&bytes>0;
+   }catch(Exception){Btn("cached").IsEnabled=false;}
+  }
+  async void ClearCache(){
+   if(running||MessageBox.Show(ui,Lang.T("清理分段预览缓存？保留原片、剪辑草稿与当前预览。"),"VALCUT",MessageBoxButton.OKCancel,MessageBoxImage.Question)!=MessageBoxResult.OK)return;
+   running=true;studio.SetBusy(true);Enabled();
+   try{
+    await studio.Run(studio.work,"montage --clear-preview-cache");
+    Message(Lang.T("已清理可重建的分段预览缓存"));
+   }catch(Exception ex){Message(ex.Message);}
+   finally{running=false;studio.SetBusy(false);Enabled();}
+  }
+  string MusicNote(){
+   if(music=="")return Lang.T("可直接预览原声版。添加配乐后自动卡点。");
+   if(plan==null)return Lang.T("只微调镜头入点，让末杀靠近音乐重音。");
+   return String.Format(Lang.T("重音对齐 {0} / {1} 个镜头"),plan.segments.Count(s=>s.accent.HasValue),plan.segments.Length)
+     +(plan.cue>0?"   ·   "+Lang.T("配乐入点 ")+plan.cue.ToString("0.##")+"s":"")
+     +(plan.music_seconds+.05<plan.duration?Lang.T("   ·   配乐结束后保留原声"):"");
   }
   void Write(string value){
    if(testMode)return;
@@ -114,8 +180,8 @@ partial class Studio {
     list.SelectedIndex=Math.Max(0,Math.Min(order.Count-1,index));list.ScrollIntoView(list.SelectedItem);
     Label("count").Text=order.Count+" / "+pool.Count;
     Label("track").Text=music==""?Lang.T("游戏原声"):Path.GetFileName(music);
-    Label("track").ToolTip=music;Box("level").IsEnabled=music!="";
-    Label("beats").Text=music==""?Lang.T("可直接预览原声版。添加配乐后自动卡点。"):Lang.T("只微调镜头入点，让末杀靠近音乐重音。");
+    Label("track").ToolTip=music;Box("mix").IsEnabled=Box("level").IsEnabled=music!="";
+    Label("beats").Text=MusicNote();
     Label("summary").Text=String.Join("     ",order.GroupBy(Badge).OrderByDescending(g=>g.First().kills).Select(g=>g.Key+" × "+g.Count()))+
      (plan==null?"":"      /      "+studio.Time(plan.duration)+"   ·   "+plan.settings.fps+" fps");
     Inspect();Draw();Enabled();
@@ -133,7 +199,7 @@ partial class Studio {
     var b=new Button{Content=missing?"↶ "+(i+1):(i+1).ToString(),Padding=new Thickness(7,4,7,4),ToolTip=studio.Time(e.time)+"   "+e.victim,Foreground=missing?Brushes.Orange:Brushes.Aquamarine};
     b.Click+=(s,a)=>{if(missing)Toggle(c,k);else if(plan!=null){
      var shot=plan.segments.FirstOrDefault(z=>z.id==c.id&&z.indices.Contains(k));
-     if(shot!=null)Seek(shot.at+e.time-shot.start);
+     if(shot!=null)Seek(shot.at+(shot.markers==null?e.time-shot.start:shot.markers[Array.IndexOf(shot.indices,k)]));
     }};
     panel.Children.Add(b);
     if(!missing){
@@ -157,6 +223,7 @@ partial class Studio {
    Change(list.SelectedIndex);
   }
   void Enabled(){
+   CacheSize();
    Btn("make").IsEnabled=!running;
    Btn("play").IsEnabled=Btn("save").IsEnabled=ready&&!running;
    slider.IsEnabled=plan!=null&&!running;
@@ -249,8 +316,7 @@ partial class Studio {
     await studio.Run(studio.work,export?"montage --confirm-output "+studio.Q(dest):"montage");
     if(export){Message(Lang.T("成片已保存   ")+dest);studio.Status(Label("message").Text);return;}
     player.Source=new Uri(preview);player.Volume=1;ready=true;Seek(slider.Value);Play(true);
-    if(music!="")Label("beats").Text=String.Format(Lang.T("重音对齐 {0} / {1} 个镜头"),plan.segments.Count(s=>s.accent.HasValue),plan.segments.Length)
-      +(plan.music_seconds+.05<plan.duration?Lang.T("   ·   配乐结束后保留原声"):"");
+    Label("beats").Text=MusicNote();
     Message(Lang.T("点击左侧镜头跳转。确认后从原片导出。"));
    }catch(OperationCanceledException){Message(Lang.T("操作已停止，已完成的本地缓存仍然保留"));}
     catch(Exception e){Message(e.Message);}
@@ -284,6 +350,8 @@ partial class Studio {
     var palette=new[]{Ink("#235069"),Ink("#23485A"),Ink("#344869")};
     var wavePen=new Pen(Ink("#55CEB4"),1.25);
     var mark=Ink("#FFCE73");
+    int slow=0,fast=0;
+    bool song=plan.energy!=null&&plan.energy.Length>0;
     foreach(var s in plan.segments){
      double x=s.at*pps,widthPx=Math.Max(2,(double)s.frames/plan.settings.fps*pps-2);
      int idx=order.FindIndex(item=>item.id==s.id);if(idx<0)continue;
@@ -292,8 +360,18 @@ partial class Studio {
      d.DrawRoundedRectangle(palette[idx%3],null,new Rect(x,25,widthPx,60),5,5);
      d.DrawRectangle(Ink("#153934"),null,new Rect(x,88,widthPx,52));
      if(widthPx>33)text(Badge(c)+"   "+Path.GetFileName(c.source),x+11,31,Brushes.White);
-     foreach(var m in s.marks){
-      double mx=x+(m-s.start)*pps;
+     if(s.map!=null)foreach(var part in s.map){
+      if(part[4]==1)continue;
+      bool rise=part[4]>1;
+      if(rise)fast++;else slow++;
+      var color=Ink(rise?"#77C8FF":"#D8A9FF");
+      double px=x+part[2]*pps,pw=(part[3]-part[2])*pps;
+      d.DrawRectangle(color,null,new Rect(px,78,pw,4));
+      if(pw>36)text(part[4].ToString("0.0")+"×",px+1,45,color);
+     }
+     if(s.accent.HasValue)d.DrawLine(new Pen(Brushes.White,1),new Point(s.accent.Value*pps,26),new Point(s.accent.Value*pps,55));
+     foreach(var m in s.markers??s.marks.Select(t=>t-s.start).ToArray()){
+      double mx=x+m*pps;
       d.DrawEllipse(mark,null,new Point(mx,66),4,4);
       d.DrawLine(new Pen(mark,1),new Point(mx,72),new Point(mx,82));
      }
@@ -301,14 +379,30 @@ partial class Studio {
       for(int k=0;k<widthPx;k+=2){
        int a=(int)(k/widthPx*s.wave.Length),b=Math.Min(s.wave.Length,(int)((k+2)/widthPx*s.wave.Length)+1);
        int peak=0;for(int j=a;j<b;j++)peak=Math.Max(peak,s.wave[j]);
-       double h=peak*23.0/255;
-       d.DrawLine(wavePen,new Point(x+k,114-h),new Point(x+k,114+h));
+       double h=peak*(song?13.0:23.0)/255,cy=song?102:114;
+       d.DrawLine(wavePen,new Point(x+k,cy-h),new Point(x+k,cy+h));
       }
      }
      if(c==Current)d.DrawRoundedRectangle(null,new Pen(Ink("#67E8C5"),2),new Rect(x+1,25,widthPx-2,115),5,5);
      foreach(double edge in new[]{x+3,x+widthPx-4})
       d.DrawLine(new Pen(c==Current?Brushes.White:caption,2),new Point(edge,45),new Point(edge,65));
      d.Pop();
+    }
+    Label("paceNote").Text=slow+fast==0?"":String.Format(Lang.T("慢放 {0}  ·  提速 {1}"),slow,fast);
+    if(song){
+     var musicColor=Ink("#7D72BE");
+     for(int i=0;i<plan.energy.Length;i++){
+      var h=plan.energy[i]*.20;
+      d.DrawRectangle(musicColor,null,new Rect(i*pps/4,141-h,Math.Max(1,pps/4-.5),h));
+     }
+     double edge=-1;
+     foreach(var part in plan.sections??new MusicSection[0]){
+      double x=part.at*pps;
+      if(x<edge)continue;
+      string title=part.kind=="peak"?"PEAK":part.kind=="build"?"BUILD":part.kind=="lift"?"LIFT":part.kind=="hook"?"HOOK?":part.kind=="verse"?"VERSE?":"IN";
+      d.DrawLine(new Pen(Brushes.White,1),new Point(x,119),new Point(x,142));
+      text(title,x+4,120,Brushes.White);edge=x+46;
+     }
     }
     d.DrawRectangle(Brushes.Transparent,null,new Rect(0,0,track.Width,147));
    }
@@ -333,6 +427,8 @@ partial class Studio {
   }
   double Cut(double x){
    double t=(x-startX)/pps;
+   double anchor=handle<0?0:drag.frames/(double)plan.settings.fps;
+   t=Delta(drag,anchor,anchor+t);
    t=Math.Round(t*plan.settings.fps)/plan.settings.fps;
    return handle<0?Math.Max(drag.left,Math.Min(drag.max_start,drag.start+t)):Math.Min(drag.right,Math.Max(drag.min_end,drag.end+t));
   }
@@ -394,7 +490,7 @@ partial class Studio {
    if(stepping){scrub.Start();return;}
    var seg=At(slider.Value*pps);
    var clip=order.First(c=>c.id==seg.id);
-   double time=Math.Max(seg.start,Math.Min(seg.end-.02,seg.start+slider.Value-seg.at));
+   double time=Math.Max(seg.start,Math.Min(seg.end-.02,SourceAt(seg,slider.Value-seg.at)));
    await ReadFrame(clip.source,time,-1);
   }
   async void Step(int amount){
@@ -532,11 +628,13 @@ partial class Studio {
    Btn("drop").Click+=(s,e)=>{int i=list.SelectedIndex;if(i>=0&&order.Count>1){order.RemoveAt(i);Change(i);}};
    Btn("restore").Click+=(s,e)=>{order.Clear();order.AddRange(pool);omit.Clear();bounds.Clear();Change(0);};
    Btn("reset").Click+=(s,e)=>{Auto(order.ToArray());Change(0);};
-   foreach(string id in new[]{"fx","level","pace"})Box(id).SelectionChanged+=(s,e)=>{
+   foreach(string id in new[]{"fx","level","pace","speed","mix"})Box(id).SelectionChanged+=(s,e)=>{
     if(updating)return;if(s==Box("pace"))bounds.Clear();Change(list.SelectedIndex);
    };
    Btn("make").Click+=(s,e)=>Make(false);Btn("save").Click+=(s,e)=>Make(true);
    Btn("exportTab").Click+=(s,e)=>{if(ready)Btn("save").Focus();else Make(false);};
+   Btn("smartEdit").Click+=(s,e)=>SmartEdit();
+   Btn("cached").Click+=(s,e)=>ClearCache();
    Btn("director").Click+=(s,e)=>Director();
    Btn("back").Click+=(s,e)=>ui.Close();Btn("settings").Click+=(s,e)=>{ui.Close();studio.ShowModels();};
    Btn("stopTask").Click+=(s,e)=>studio.B("cancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -395,6 +395,102 @@ class Approval(unittest.TestCase):
         self.assertEqual(worker_cap(3,12,12000,None),2)
         self.assertEqual(worker_cap(1,12,12000,8000),1)
 
+    def test_speed_map_protects_hold_and_shooting(self):
+        import numpy as np
+        from rhythm import movement_runs, mapping, offset, resample_peaks
+        still=[[2,0,0,0]]*40
+        self.assertEqual(movement_runs(still,4,0,10),[])
+        move=[[17,0,0,0]]*40
+        move[15]=[20,1,0,1]
+        move[23]=[22,0,1,0]
+        runs=movement_runs(move,4,0,10)
+        self.assertTrue(runs)
+        self.assertTrue(all(not (lo<=fire<=hi) for lo,hi,_ in runs for fire in (15/4,23/4)))
+        curve=mapping(1,9,[(2,5,1.5),(6,6.7,.7)])
+        self.assertAlmostEqual(offset(curve,6.7),5.)
+        self.assertTrue(all(x[3]==y[2] for x,y in zip(curve,curve[1:])))
+        peaks=np.zeros(320);peaks[218]=210
+        wave=resample_peaks(peaks,dict(map=curve,frames=438),60,1)
+        self.assertLessEqual(abs(np.argmax(wave)-40*offset(curve,6.45)),1)
+
+    def test_motion_decisions(self):
+        import cv2 as cv
+        import numpy as np
+        from rhythm import shot_motion,transition
+        img=np.random.default_rng(9).integers(0,255,(160,320),dtype=np.uint8)
+        h=shot_motion(img,np.roll(img,6,axis=1))
+        v=shot_motion(img,np.roll(img,-7,axis=0))
+        self.assertGreater(h[2],.32)
+        self.assertAlmostEqual(h[0],6,delta=.25)
+        self.assertEqual(transition(h,h),'sweep_h')
+        self.assertEqual(transition(v,v),'sweep_v')
+        self.assertEqual(transition(h,[-6,0,1]),'dip')
+        self.assertEqual(transition(h,v),'dip')
+        self.assertEqual(transition([0,0,0],[0,0,0]),'cut')
+
+    def test_impact_align_and_manual_trim(self):
+        from montage import compose
+        opts=dict(ids=['KTEST'],mode='every',style='clean',quality='standard',cut='continuous',
+                  effect='motion',level=25,speed='finish')
+        shot=compose(self.rows,opts,self.cfg,[(19.4,.9)])['segments'][0]
+        self.assertAlmostEqual(shot['impact'],19.4,places=5)
+        self.assertAlmostEqual(shot['markers'][-1],19.4,places=5)
+        self.assertEqual([x[-1] for x in shot['map']],[1.,.7,1.])
+        fixed=dict(opts,bounds={'KTEST-0':[1.4,21.4]})
+        shot=compose(self.rows,fixed,self.cfg,[(19.0,.9)])['segments'][0]
+        self.assertEqual(shot['start'],1.4)
+        self.assertNotIn('accent',shot)
+        with self.assertRaises(ValueError):compose(self.rows,dict(opts,speed='999'),self.cfg,[])
+
+    def test_music_window(self):
+        import numpy as np
+        from rhythm import music_cue,sections,energy_profile
+        x=np.full(12000*50,.01,dtype=np.float32)
+        x[12000*26:12000*32]=.75
+        energy=energy_profile(x,[])
+        plan=dict(duration=15,segments=[dict(id='KTEST',impact=11,ace=False,kills=2)])
+        cue=music_cue(energy,50,plan,self.rows)
+        self.assertTrue(26<=cue+11<=32)
+        self.assertEqual(music_cue(energy,14,plan,self.rows),0)
+        self.assertEqual(music_cue([40]*200,50,plan,self.rows),0)
+        self.assertTrue({'lift','peak'}.issubset({e['kind'] for e in sections(energy)}))
+        self.assertFalse(sections([0]*40))
+
+    def test_clear_only_verified_preview_cache(self):
+        from montage import clear_preview_cache
+        cache=self.work/'preview-cache'
+        cache.mkdir()
+        user=cache/'my.mov'
+        user.write_bytes(b'user')
+        test=cache/('b'*64+'.mov')
+        test.write_bytes(b'unchanged')
+        marker=test.with_suffix('.json')
+        save(marker,fingerprint(test))
+        other=cache/('c'*64+'.mov')
+        other.write_bytes(b'changed')
+        save(other.with_suffix('.json'),'wrong')
+        clear_preview_cache(self.work)
+        self.assertFalse(test.exists() or marker.exists())
+        self.assertTrue(user.exists() and other.exists())
+
+    def test_recurring_sections(self):
+        import numpy as np
+        from rhythm import recurring_sections,energy_profile,sections
+        rng=np.random.default_rng(3)
+        a=rng.normal(0,.02,12000*62).astype('float32')
+        h=rng.normal(0,.4,6000*16).astype('float32')
+        for k in range(0,16,2):
+            h[k*6000:(k+1)*6000]=np.convolve(h[k*6000:(k+1)*6000],np.ones(9)/9,'same')
+        a[12000*14:12000*22]=h
+        a[12000*42:12000*50]=h
+        hooks=[s['at'] for s in recurring_sections(a,energy_profile(a,[])) if s['kind']=='hook']
+        self.assertEqual(len(hooks),2)
+        self.assertAlmostEqual(hooks[1]-hooks[0],28,delta=.5)
+        labels=sections([45]*120,recurring_sections(a,energy_profile(a,[])),30)
+        self.assertEqual([s['at'] for s in labels if s['kind']=='hook'],[hooks[1]-30])
+        a.fill(0)
+        self.assertEqual(recurring_sections(a,energy_profile(a,[])),[])
+
     def test_no_automatic_render(self):
         with self.assertRaises(ValueError):render(self.work,self.work/'out.mp4',self.cfg)
     def test_batch_restores_original_order(self):

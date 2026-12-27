@@ -24,7 +24,9 @@
    <Button Name="back" Content="素材与审核" Background="#161F29" Foreground="#B3C2D1"/>
    <Button Content="剪辑" Foreground="#6AE4C1" Background="#19423F" Name="editor" Margin="8,0"/>
    <Button Name="exportTab" Content="导出" Foreground="#C0D1DB" Background="#161F29"/>
-   <StackPanel Name="extras" Orientation="Horizontal" HorizontalAlignment="Center"><Button Name="director" Content="AI 导演" Background="#344056" Foreground="#BAEBFF" Padding="20,8"/></StackPanel>
+   <StackPanel Name="extras" Orientation="Horizontal" HorizontalAlignment="Center"><Button Name="director" Content="AI 导演" Background="#344056" Foreground="#BAEBFF" Padding="20,8"/>
+     <Button Name="smartEdit" Content="智能编排" Margin="8,0,0,0" Background="#60DEBA" Foreground="#102C28" FontWeight="Bold" Padding="20,8" ToolTip="按交火强度调序，开启智能变速、运动转场和配乐避让。可撤销。"/>
+   </StackPanel>
   </DockPanel>
  </Border>
  <Grid Grid.Row="1" Margin="10,10,10,0">
@@ -88,10 +90,15 @@
      <Separator Background="#354656" Margin="0,8"/>
      <TextBlock Text="回合内节奏" Foreground="#A8C1CF" FontSize="12" Margin="0,0,0,4"/>
      <ComboBox Name="pace" SelectedIndex="0"><ComboBoxItem>首末杀连续</ComboBoxItem><ComboBoxItem>动态精剪</ComboBoxItem></ComboBox>
+     <TextBlock Text="变速" Foreground="#A8C1CF" FontSize="12" Margin="0,7,0,4"/>
+     <ComboBox Name="speed" SelectedIndex="0" ToolTip="智能变速只加速有移动证据的交火间隙，保留架枪和技能铺垫。"><ComboBoxItem>原速</ComboBoxItem><ComboBoxItem>末杀慢放 · 0.7×</ComboBoxItem><ComboBoxItem>智能变速 · 慢放与转点</ComboBoxItem></ComboBox>
      <TextBlock Text="转场" Foreground="#A8C1CF" FontSize="12" Margin="0,7,0,4"/>
-     <ComboBox Name="fx" SelectedIndex="0"><ComboBoxItem>自动搭配</ComboBoxItem><ComboBoxItem>短模糊</ComboBoxItem><ComboBoxItem>淡黑</ComboBoxItem><ComboBoxItem>直接切镜</ComboBoxItem></ComboBox>
-     <TextBlock Text="配乐音量" Foreground="#A8C1CF" FontSize="12" Margin="0,7,0,4"/>
+     <ComboBox Name="fx" SelectedIndex="0"><ComboBoxItem>自动搭配</ComboBoxItem><ComboBoxItem>短模糊</ComboBoxItem><ComboBoxItem>淡黑</ComboBoxItem><ComboBoxItem>直接切镜</ComboBoxItem><ComboBoxItem>跟随镜头运动</ComboBoxItem></ComboBox>
+     <DockPanel Margin="0,7,0,0">
+      <TextBlock Text="配乐音量" Foreground="#A8C1CF" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
      <ComboBox Name="level" SelectedIndex="1"><ComboBoxItem>12%</ComboBoxItem><ComboBoxItem>25%</ComboBoxItem><ComboBoxItem>45%</ComboBoxItem></ComboBox>
+     </DockPanel>
+     <ComboBox Name="mix" SelectedIndex="0" Margin="0,7,0,0" ToolTip="高潮对位可自动调整配乐起点，避让会在原声较强时自动降低配乐音量。"><ComboBoxItem>从头播放 · 固定音量</ComboBoxItem><ComboBoxItem>高潮对位</ComboBoxItem><ComboBoxItem>原声优先 · 配乐避让</ComboBoxItem><ComboBoxItem>高潮对位 + 配乐避让</ComboBoxItem></ComboBox>
      <UniformGrid Rows="1" Margin="0,9,0,0">
       <Button Name="music" Content="选择配乐" Foreground="#79E5C9" Margin="0,0,5,0" Padding="4,7"/>
       <Button Name="clearMusic" Content="仅原声" Padding="4,7"/>
@@ -110,7 +117,9 @@
     <Button Name="plus" Content="＋" DockPanel.Dock="Right" Margin="4,0,0,0"/>
     <Button Name="minus" Content="－" DockPanel.Dock="Right"/>
     <TextBlock Name="scale" DockPanel.Dock="Right" Margin="0,0,10,0" VerticalAlignment="Center"/>
-    <TextBlock Text="拖动两端调整切点，拖动中间排列回合" Margin="20,0,0,0" VerticalAlignment="Center" Foreground="#9FBBCA" FontSize="13"/>
+    <Button Name="cached" DockPanel.Dock="Right" ToolTip="清理本项目可重建的分段预览缓存" Margin="4,0,14,0" Padding="8,5" Foreground="#ACC6D5"/>
+    <TextBlock Name="paceNote" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="4,0,12,0" Foreground="#90D8CF" FontSize="12"/>
+    <TextBlock TextTrimming="CharacterEllipsis" Text="拖动两端调整切点，拖动中间排列回合" Margin="20,0,0,0" VerticalAlignment="Center" Foreground="#9FBBCA" FontSize="13"/>
    </DockPanel>
    <ScrollViewer Name="scroll" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto">
     <Canvas Name="timeline" Height="147" Width="1200" VerticalAlignment="Top" Background="#101820" ClipToBounds="True"/>

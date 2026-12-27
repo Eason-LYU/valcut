@@ -8,6 +8,16 @@
 
 Turn VALORANT replays and live POV recordings into highlight reels on your PC. Review the evidence for each kill, pick clips and export from the original recordings. No manual timestamps required.
 
+## 1.6 Smart edit
+
+Select rounds in the editor, optionally add your own track and click **Smart edit**. The editor arranges an opener, a build and a finale, favoring the best ACE for the last round. It enables adaptive speed, motion transitions, peak alignment and music ducking. Ctrl+Z undoes the whole operation. New projects start at normal speed. Without music, only game audio plays.
+
+- Keep the continuous cut to preserve everything between the first and last kill. Adaptive speed looks for movement away from combat and slows a short interval around the last kill. Speed bands, waveforms and markers follow the new timing. Switch back to normal speed for original timing.
+- Movement near cuts guides horizontal or vertical blur, dips and cuts. Unclear motion leaves a hard cut. The full frame stays visible. Check kills and HUD in the preview.
+- The music lane shows energy changes. Guesses about recurring sections and verses use timbre and loudness. They can be missing or wrong. Peak alignment can skip the beginning of a track. Short tracks never loop. Ducking reacts to the combined game audio, including voice chat.
+- Regenerate the preview after edits. Unaffected rounds can be reused. Changes to transitions, beat alignment or output settings may affect other rounds. The editor can clear this project's segment cache. Final export still requires confirmation and uses originals.
+- In `montage.request.json`, set `speed` to `normal`, `finish` or `adaptive`. Use `motion` for `effect`. Choose `plain`, `align`, `duck` or `both` for `mix`. Each setting is independent.
+
 ## 1.5 AI Director
 
 Open **Editor → AI Director**. Choose Quick rules, local Qwen or local Gemma and generate a plan. Check the interpreted conditions, clip order, approximate duration and skips. **Apply to timeline** rebuilds cuts and can be undone. Replanning may restore previously omitted events within a round. Removed rounds stay out. Preview and confirm before exporting.

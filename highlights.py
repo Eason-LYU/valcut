@@ -68,6 +68,7 @@ def main():
     action=mix.add_mutually_exclusive_group()
     action.add_argument('--confirm-output',type=Path)
     action.add_argument('--layout',action='store_true')
+    action.add_argument('--clear-preview-cache',action='store_true')
     args=p.parse_args()
     work=args.work.resolve()
     cfg=load(args.config)
@@ -131,7 +132,8 @@ def main():
         from director import direct
         direct(work,cfg,args.backend)
     elif args.command=='montage':
-        from montage import montage,layout
+        from montage import montage,layout,clear_preview_cache
+        if args.clear_preview_cache:return clear_preview_cache(work)
         if args.layout:return layout(work,cfg)
         montage(work,cfg,args.confirm_output.resolve() if args.confirm_output else None)
     elif args.command=='render':

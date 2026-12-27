@@ -8,7 +8,7 @@ import re
 from backends import engine, local_config
 from media import checkpoint, load, save
 from localize import tr
-from montage import compose
+from montage import compose,load_traces
 from review import lead
 from vlm import request
 
@@ -172,7 +172,7 @@ def fit(candidates,target,pinned):
     return [candidates[i] for i in chosen]+fixed
 
 
-def propose(rows,opts,cfg,intent,snipers=()):
+def propose(rows,opts,cfg,intent,snipers=(),traces=None):
     intent=clean(intent)
     if len(set(opts['ids']))!=len(opts['ids']):raise ValueError(tr('无效参数'))
     byid={r['id']:r for r in rows if r['eligible']}
@@ -199,12 +199,12 @@ def propose(rows,opts,cfg,intent,snipers=()):
         cut={'keep':opts['cut'],'fast':'smart','continuous':'continuous'}[intent['pace']]
         local=dict(opts,ids=[ident],cut=cut,omit={ident:omit},bounds={})
         try:
-            plan=compose([r],local,cfg,[])
+            plan=compose([r],local,cfg,[],traces)
             if intent['aim']:
                 for s in plan['segments']:
                     first=lead(r['events'][s['indices'][0]])
                     local['bounds'][s['token']]=[max(s['left'],min(s['start'],first-5)),s['end']]
-                plan=compose([r],local,cfg,[])
+                plan=compose([r],local,cfg,[],traces)
         except ValueError:
             if not omit:raise
             skipped+=1
@@ -228,7 +228,7 @@ def propose(rows,opts,cfg,intent,snipers=()):
                   omit={r['id']:omit for r,_,omit,_ in chosen if omit},
                   bounds={k:v for _,_,_,edits in chosen for k,v in edits.items()})
     proposed.pop('auto',None)
-    plan=compose(rows,proposed,cfg,[])
+    plan=compose(rows,proposed,cfg,[],traces)
     return dict(options=proposed,seconds=round(plan['duration'],2),skipped=skipped,
                 kills=sum(r['kills'] for r,_,_,_ in chosen),intent=intent,pinned=pinned,
                 labels=[r['id']+' · '+('ACE' if r['ace'] else str(r['kills'])+'K') for r,_,_,_ in chosen])
@@ -255,6 +255,6 @@ def direct(work,cfg,backend):
             relevant=[r for r in rows if r['id'] in opts['ids'] and r['eligible'] and
                       (not intent['today'] or datetime.fromtimestamp(Path(r['source']).stat().st_mtime).date()==datetime.now().date())]
             snipers=check_snipers(work,relevant,cfg,server) if intent['sniper'] else set()
-    proposal=propose(rows,opts,cfg,intent,snipers)
+    proposal=propose(rows,opts,cfg,intent,snipers,load_traces(work,rows,opts))
     checkpoint()
     save(work/'director.proposal.json',dict(proposal,backend=backend))

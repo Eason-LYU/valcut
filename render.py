@@ -19,10 +19,7 @@ def render(work,output,config):
     validate(rows,plan,approval['ids'])
     encode(plan,output,config)
 
-def encode(plan,output,config,*,intermediate=False):
-    if output.exists() or output.suffix.lower()!=('.mov' if intermediate else '.mp4'):
-        raise ValueError(tr('请指定尚不存在的 .mp4 输出路径'))
-    output.parent.mkdir(exist_ok=True,parents=True)
+def encoder(config):
     use_gpu=config.get('encoder','auto')!='cpu' and bool(shutil.which('nvidia-smi'))
     if use_gpu:
         try:
@@ -32,6 +29,94 @@ def encode(plan,output,config,*,intermediate=False):
             use_gpu=False
     config=dict(config,use_gpu=use_gpu)
     print(tr('使用 NVENC 编码') if use_gpu else tr('使用 CPU 编码，耗时可能更长'),flush=True)
+    return config
+
+
+def tempo_audio(i,track,parts,duration):
+    """Preserve game-audio pitch. Bound each part to its mapped 48 kHz clock."""
+    result=[]
+    count=len(parts)
+    labels=''.join(f'[s{i}_{k}]' for k in range(count))
+    result.append(f'[{i}:a:{track}]aresample=48000:async=1:first_pts=0,'
+                  f'aformat=channel_layouts=stereo,apad=pad_dur=0.20,asplit={count}'+labels)
+    inputs=''
+    for k,(a,b,lo,hi,speed) in enumerate(parts):
+        start=round((a-parts[0][0])*48000)
+        end=round((b-parts[0][0])*48000)
+        samples=round(min(hi,duration)*48000)-round(lo*48000)
+        if samples<=0:raise ValueError(tr('片段长度不足'))
+        fx=f'[s{i}_{k}]atrim=start_sample={start}:end_sample={end},asetpts=PTS-STARTPTS,'
+        if speed!=1:
+            fx+=f'apad=pad_dur=0.15,rubberband=tempo={speed}:window=short:channels=together,'
+        fx+=f'apad,atrim=end_sample={samples},asetpts=N/SR/TB'
+        if k:fx+=',afade=t=in:d=0.003'
+        if k<count-1:fx+=f',afade=t=out:st={max(0,samples/48000-.003)}:d=0.003'
+        result.append(fx+f'[p{i}_{k}]')
+        inputs+=f'[p{i}_{k}]'
+    result.append(inputs+f'concat=n={count}:v=0:a=1[a{i}]')
+    return result
+
+
+def video_clock(parts):
+    changes=[]
+    for a,b,_,_,speed in parts:
+        if speed!=1:
+            changes.append(f'clip(T-{a-parts[0][0]:.8f},0,{b-a:.8f})*({1/speed-1:.10f})')
+    if not changes:return ''
+    return "settb=AVTB,setpts='PTS+("+'+'.join(changes)+")/TB',tpad=stop_mode=clone:stop_duration=0.1,"
+
+
+def preview_join(plan,output,config,cache):
+    """Reuse one verified preview per round. Final exports always use the original files."""
+    from itertools import groupby
+    from hashlib import sha256
+    from media import fingerprint, checkpoint, save
+    cache.mkdir(exist_ok=True)
+    manifest=[]
+    total=0
+    config=encoder(config)
+    reused=0
+    for _,group in groupby(plan['segments'],key=lambda s:s['id']):
+        checkpoint()
+        shots=list(group)
+        duration=sum(s['frames'] for s in shots)/plan['settings']['fps']
+        keys=[(fingerprint(Path(s['source'])),s['start'],s['end'],s['map'],s['frames'],s['fx_in'],s['fx_out'])
+              for s in shots]
+        payload=[2,keys,plan['settings'],config['audio_track'],config['use_gpu']]
+        name=sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
+        file=cache/(name+'.mov')
+        stamp=file.with_suffix('.json')
+        ok=False
+        if file.is_file() and stamp.is_file():
+            try:ok=load(stamp)==fingerprint(file)
+            except (ValueError,OSError):pass
+        if not ok:
+            with TemporaryDirectory(dir=cache,prefix='run-') as tmp:
+                target=Path(tmp)/'shot.mov'
+                _batch(dict(plan,segments=shots),target,config,Path(tmp)/'progress.txt')
+                target.replace(file)
+                save(stamp,fingerprint(file))
+        else:reused+=1
+        total+=duration
+        manifest.append('file '+file.name)
+    print(tr('预览缓存命中 {}/{} 个回合',reused,len(manifest)),flush=True)
+    from tempfile import NamedTemporaryFile
+    with NamedTemporaryFile(dir=cache,mode='w',suffix='.ffconcat',encoding='ascii',delete=False) as f:
+        f.write('\n'.join(manifest)+'\n')
+    tmp=output.with_suffix('.part.mov')
+    try:
+        run('ffmpeg','-n','-f','concat','-safe',1,'-i',f.name,'-map','0:v','-map','0:a',
+            '-c','copy','-movflags','+faststart',tmp)
+        _finish(tmp,output,total)
+    finally:
+        Path(f.name).unlink(missing_ok=True)
+
+
+def encode(plan,output,config,*,intermediate=False):
+    if output.exists() or output.suffix.lower()!=('.mov' if intermediate else '.mp4'):
+        raise ValueError(tr('请指定尚不存在的 .mp4 输出路径'))
+    output.parent.mkdir(exist_ok=True,parents=True)
+    config=encoder(config)
     progress=output.with_suffix('.progress.txt')
     if progress.exists():
         raise ValueError(tr('同名进度文件已存在，请更换输出名'))
@@ -85,13 +170,16 @@ def _batch(plan,output,config,progress):
         info=metadata[s['source']]
         if not 0<=audio<len(info['audio']):
             raise ValueError(tr('音轨 {} 不存在，无法保留原声 {}', audio, s['source']))
-        frames=math.floor((s['end']-s['start'])*fps+1e-6)
+        parts=s.get('map',[]) if config.get('retime') else []
+        raw=s['end']-s['start']
+        frames=math.floor((parts[-1][3] if parts else raw)*fps+1e-6)
+        clock=video_clock(parts)
         if frames<=0: raise ValueError(tr('片段长度不足'))
         dur=frames/fps
         total+=dur
-        args+=['-threads','2','-ss',s['start'],'-t',f'{dur:.8f}','-i',s['source']]
+        args+=['-threads','2','-ss',s['start'],'-t',f'{raw if clock else dur:.8f}','-i',s['source']]
         margin=round(h*.09/2)*2 if p['label'] else 0
-        vf=(f'[{i}:v:0]fps={fps}:start_time=0:round=near,trim=end_frame={frames},'
+        vf=(f'[{i}:v:0]{clock}fps={fps}:start_time=0:round=near,trim=end_frame={frames},'
             f'scale={w}:{h-2*margin}:force_original_aspect_ratio=decrease:force_divisible_by=2,'
             f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x0d1319,setsar=1,format=yuv420p')
         if margin:
@@ -103,10 +191,17 @@ def _batch(plan,output,config,progress):
             effect=s.get('fx_'+side,'cut')
             if effect=='dip':
                 vf+=f',fade=t={side}:st={offset}:d=0.15'
+            elif effect in ('sweep_h','sweep_v'):
+                strength=max(5,w//95)
+                x,y=(strength,1) if effect=='sweep_h' else (1,strength)
+                vf+=f",gblur=sigma={x}:sigmaV={y}:enable='between(t,{offset},{offset+.15})'"
             elif effect=='blur':
                 vf+=f",gblur=sigma={max(3,w//180)}:enable='between(t,{offset},{offset+.15})'"
         filters.append(vf+f'[v{i}]')
-        filters.append(f'[{i}:a:{audio}]aresample=48000:async=1:first_pts=0,'
+        if clock:
+            filters.extend(tempo_audio(i,audio,parts,dur))
+        else:
+            filters.append(f'[{i}:a:{audio}]aresample=48000:async=1:first_pts=0,'
                        f'aformat=channel_layouts=stereo,apad,atrim=end_sample={round(48000*dur)}[a{i}]')
         joins.append(f'[v{i}][a{i}]')
     filters.append(''.join(joins)+f'concat=n={len(joins)}:v=1:a=1[v][a]')
