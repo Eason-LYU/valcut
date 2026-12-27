@@ -19,8 +19,8 @@ def render(work,output,config):
     validate(rows,plan,approval['ids'])
     encode(plan,output,config)
 
-def encode(plan,output,config):
-    if output.exists() or output.suffix.lower()!='.mp4':
+def encode(plan,output,config,*,intermediate=False):
+    if output.exists() or output.suffix.lower()!=('.mov' if intermediate else '.mp4'):
         raise ValueError(tr('请指定尚不存在的 .mp4 输出路径'))
     output.parent.mkdir(exist_ok=True,parents=True)
     use_gpu=config.get('encoder','auto')!='cpu' and bool(shutil.which('nvidia-smi'))
@@ -40,7 +40,7 @@ def encode(plan,output,config):
             return _batch(plan,output,config,progress)
         # Avoid opening dozens of high-resolution inputs simultaneously and
         # exceeding Windows argument limits. Intermediate audio stays PCM.
-        temp=output.with_suffix('.part.mp4')
+        temp=output.with_suffix('.part'+output.suffix)
         if temp.exists():raise ValueError(tr('同名临时视频已存在，请更换输出名'))
         with TemporaryDirectory(dir=output.parent,prefix='pov-') as folder:
             folder=Path(folder)
@@ -55,7 +55,8 @@ def encode(plan,output,config):
             manifest=folder/'join.txt'
             manifest.write_text('\n'.join(files)+'\n',encoding='ascii')
             run('ffmpeg','-n','-f','concat','-safe','1','-i',manifest,'-map','0:v','-map','0:a',
-                '-c:v','copy','-c:a','aac','-b:a','256k','-movflags','+faststart',temp)
+                '-c:v','copy',*(['-c:a','pcm_s16le'] if output.suffix=='.mov' else
+                ['-c:a','aac','-b:a','256k']),'-movflags','+faststart',temp)
             _finish(temp,output,total)
     finally:
         progress.unlink(missing_ok=True)
@@ -97,6 +98,13 @@ def _batch(plan,output,config,progress):
             text='ACE  /  5K' if s['ace'] else f"{s['kills']}K"
             vf+=(f",drawtext=font='Arial':text='{text}':fontsize={margin//2}:fontcolor=white:"
                  f"x=(w-tw)/2:y=({margin}-th)/2")
+        # Montage transitions affect only verified free handles. No overlap or clock drift.
+        for side,offset in [('in',0),('out',max(0,dur-.15))]:
+            effect=s.get('fx_'+side,'cut')
+            if effect=='dip':
+                vf+=f',fade=t={side}:st={offset}:d=0.15'
+            elif effect=='blur':
+                vf+=f",gblur=sigma={max(3,w//180)}:enable='between(t,{offset},{offset+.15})'"
         filters.append(vf+f'[v{i}]')
         filters.append(f'[{i}:a:{audio}]aresample=48000:async=1:first_pts=0,'
                        f'aformat=channel_layouts=stereo,apad,atrim=end_sample={round(48000*dur)}[a{i}]')

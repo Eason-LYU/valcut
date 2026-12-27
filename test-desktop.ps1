@@ -8,7 +8,7 @@ try {
 $env:POV_STUDIO_HOME=Join-Path $PWD ("build\workflow-"+[guid]::NewGuid().ToString('N'))
 
 $framework=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-& "$framework\csc.exe" /nologo /main:DesktopTest /platform:x64 /optimize+ /codepage:65001 /out:build\app\Test.exe "/reference:$framework\WPF\PresentationFramework.dll" "/reference:$framework\WPF\PresentationCore.dll" "/reference:$framework\WPF\WindowsBase.dll" /reference:System.Xaml.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll .\Studio.cs .\ModelManager.cs .\I18n.cs .\Library.cs .\Preferences.cs .\Updates.cs .\test_desktop.cs
+& "$framework\csc.exe" /nologo /main:DesktopTest /platform:x64 /optimize+ /codepage:65001 /out:build\app\Test.exe "/reference:$framework\WPF\PresentationFramework.dll" "/reference:$framework\WPF\PresentationCore.dll" "/reference:$framework\WPF\WindowsBase.dll" /reference:System.Xaml.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll .\Studio.cs .\Montage.cs .\ModelManager.cs .\I18n.cs .\Library.cs .\Preferences.cs .\Updates.cs .\test_desktop.cs
 if($LASTEXITCODE -ne 0){throw 'test compile'}
 $env:POV_STUDIO_HOME
 & .\build\app\Test.exe @paths

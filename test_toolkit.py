@@ -235,6 +235,105 @@ class Approval(unittest.TestCase):
             last=20,duration=25,limits=[0,25],events=[event(4),event(20)],flags=[],score='4-2',player='Alice',
             kills=2,ace=False,eligible=True,confidence=.95,first_tc='4',last_tc='20',thumbnail='',evidence='')]
         save(self.work/'candidates.json',self.rows)
+    def test_montage_music_protects_kills(self):
+        from montage import compose
+        opts=dict(ids=['KTEST'],mode='every',style='clean',quality='standard',cut='continuous',effect='auto',level=25)
+        r=self.rows[0]
+        r['events'][0]['ability_time']=3
+        shot=compose([r],opts,self.cfg,[(19.8,.9)])['segments'][0]
+        self.assertAlmostEqual(shot['impact'],19.8)
+        self.assertLessEqual(shot['start'],2.55)
+        self.assertGreaterEqual(shot['end'],20.5)
+        self.assertNotIn('accent',compose([r],opts,self.cfg,[(22,.9)])['segments'][0])
+        with self.assertRaises(ValueError):compose([r],dict(opts,mode='multi'),self.cfg,[])
+        with self.assertRaises(ValueError):compose([r],dict(opts,ids=['KTEST']*2),self.cfg,[])
+
+    def test_montage_draft_gate_and_transition(self):
+        from montage import compose,montage
+        opts=dict(ids=['KOTHER','KTEST'],mode='every',style='clean',quality='compact',cut='continuous',effect='dip',level=25)
+        a=self.rows[0]
+        b=dict(a,id='KOTHER',limits=[0,20.6])
+        plan=compose([a,b],opts,self.cfg,[])
+        self.assertEqual([s['id'] for s in plan['segments']],opts['ids'])
+        self.assertEqual(plan['segments'][0]['fx_out'],'cut')
+        self.assertEqual(plan['segments'][1]['fx_in'],'cut')
+        save(self.work/'candidates.json',[a,b])
+        save(self.work/'montage.request.json',opts)
+        with self.assertRaises(ValueError):montage(self.work,self.cfg,self.work/'missing.mp4')
+        preview=self.work/'montage.preview.mp4'
+        preview.write_bytes(b'preview')
+        save(self.work/'montage.timeline.json',dict(plan,preview_key=fingerprint(preview)))
+        with patch('montage.produce') as encode:
+            montage(self.work,self.cfg)
+            encode.assert_not_called()
+        save(self.work/'montage.request.json',dict(opts,level=12))
+        with self.assertRaises(ValueError):montage(self.work,self.cfg,self.work/'stale.mp4')
+        b.update(flags=['疑似重复 KTEST'])
+        with self.assertRaises(ValueError):compose([a,b],opts,self.cfg,[])
+
+    def test_montage_clicks_and_silence(self):
+        from montage import accents
+        import numpy as np
+        samples=np.zeros(24000,dtype='<f4')
+        with patch('montage.run',return_value=samples.tobytes()):
+            self.assertEqual(accents(self.src,2),([],2))
+        for i in (3000,9000,15000,21000):samples[i:i+20]=.8
+        with patch('montage.run',return_value=samples.tobytes()):
+            hits,duration=accents(self.src,2)
+            self.assertEqual(len(hits),4)
+            for (t,_),expected in zip(hits,(.25,.75,1.25,1.75)):
+                self.assertLess(abs(t-expected),.021)
+
+    def test_narrow_local_border(self):
+        from detect import personal_mark
+        import numpy as np
+        line=np.zeros((34,600,3),np.uint8)
+        gold=(120,240,245)
+        line[:,200]=gold
+        line[:2,200:260]=gold
+        line[-2:,200:260]=gold
+        self.assertFalse(personal_mark(line))
+        line[:,265:355]=(160,180,80)
+        self.assertTrue(personal_mark(line))
+        line[-3:]=0
+        self.assertFalse(personal_mark(line))
+        line[:,550:556]=gold
+        self.assertFalse(personal_mark(line))
+
+    def test_edit_removes_only_requested_kill(self):
+        from montage import compose
+        opts=dict(ids=['KTEST'],mode='multi',style='clean',quality='standard',cut='continuous',
+                  effect='auto',level=25,omit={'KTEST':[1]})
+        row=dict(self.rows[0],events=[event(t) for t in (4,8,12,16,20)],kills=5,ace=True)
+        plan=compose([row],opts,self.cfg,[])
+        a,b=plan['segments']
+        self.assertEqual(a['indices'],[0])
+        self.assertEqual(b['indices'],[2,3,4])
+        self.assertTrue(a['end']<8<b['start'])
+        self.assertFalse(b['ace'])
+        self.assertEqual(b['kills'],4)
+        self.assertEqual(len(row['events']),5)
+        self.assertEqual(row['kills'],5)
+        self.assertTrue(row['ace'])
+        with self.assertRaises(ValueError):
+            compose([row],dict(opts,omit={'KTEST':[1,2,3]}),self.cfg,[])
+        with self.assertRaises(ValueError):
+            compose([row],dict(opts,omit={'KTEST':[16]}),self.cfg,[])
+
+    def test_trim_guards_and_manual_priority(self):
+        from montage import compose
+        opts=dict(ids=['KTEST'],mode='every',style='clean',quality='standard',cut='continuous',
+                  effect='auto',level=25,bounds={'KTEST-0':[1.5,21]})
+        plan=compose(self.rows,opts,self.cfg,[(18.7,.9)])
+        self.assertEqual(plan['segments'][0]['start'],1.5)
+        self.assertNotIn('accent',plan['segments'][0])
+        for pair in ([4.2,21],[0,20.1],[0,27],[-1,22]):
+            with self.assertRaises(ValueError):
+                compose(self.rows,dict(opts,bounds={'KTEST-0':pair}),self.cfg,[])
+        r=dict(self.rows[0],events=[event(4),event(4.25)],last=4.25)
+        with self.assertRaises(ValueError):
+            compose([r],dict(opts,omit={'KTEST':[0]},bounds={}),self.cfg,[])
+
     def test_no_automatic_render(self):
         with self.assertRaises(ValueError):render(self.work,self.work/'out.mp4',self.cfg)
     def test_batch_restores_original_order(self):

@@ -39,9 +39,23 @@ def personal_mark(line):
     b,g,r=cv.split(line)
     gold=(r>165)&(g>156)&(b<154)&(cv.absdiff(r,g)<35)&(cv.subtract(g,b)>42)
     cols=np.where(gold.mean(0)>.73)[0]
-    if len(cols)<4 or cols[-1]>line.shape[1]-170:return False
-    x=int(np.median(cols))
-    return x>5 and gold[0:3,x:x+36].mean()>.21 and gold[-3:,x:x+36].mean()>.21
+    if len(cols) and cols[-1]>line.shape[1]-170:return False
+    if len(cols)>=4:
+        x=int(np.median(cols))
+        if x>5 and gold[0:3,x:x+36].mean()>.21 and gold[-3:,x:x+36].mean()>.21:
+            return True
+    # Some live portraits cover all but one vertical column of the local outline.
+    # Require a thin frame on BOTH long edges and a teal killer panel on its right.
+    edge=(r>165)&(g>156)&(b<184)&(cv.absdiff(r,g)<38)&(cv.subtract(g,b)>33)
+    for x in np.flatnonzero(edge.mean(0)>.70):
+        if not 45<x<line.shape[1]-185:continue
+        box=edge[:,x:x+50]
+        if min(box[:4].sum(0).astype(bool).mean(),box[-4:].sum(0).astype(bool).mean())<.62:continue
+        if box[6:-6,12:42].mean()>.32:continue
+        panel=slice(x+70,x+146)
+        if (cv.subtract(g[:,panel],r[:,panel])>25).mean()>.35:
+            return True
+    return False
 
 def read_line(ocr,line,*,location=False):
     # Victim is right-aligned just before the 60 px portrait. Never match it as killer.

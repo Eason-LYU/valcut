@@ -8,6 +8,23 @@
 
 Turn VALORANT replays and live POV recordings into highlight reels on your PC. Review the evidence for each kill, pick clips and export from the original recordings. No manual timestamps required.
 
+## 1.4 Editor
+
+Open **Editor** from the library or the review screen. The lower track shows a game audio waveform and gold kill markers. Scrub the ruler or waveform, zoom using + and −, drag edges to trim and drag a clip center to move its entire round. Click a numbered event to jump, × to omit, or ↶ to restore. Original evidence stays intact. Multi requires at least three retained kills. Overlapping events may be inseparable.
+
+Changing pace resets manual trims. Ctrl+Z and Ctrl+Y undo and redo. Valid edits save automatically. After building a preview, press Space to play, Left/Right to step through frames and F11 for full screen. Escape returns to the editor.
+
+## Auto montage
+
+Select recordings in the library and click **Editor** to scan, or use checked rounds in Review. Multi mode requires three or more kills by the same POV in one round. All and dual modes use the checked clips for one montage. Recap uses a clean landscape frame.
+
+1. The automatic order puts strong rounds at the beginning and end. Reorder, remove or restore rounds without altering their internal sequence.
+2. Optionally choose a local MP3, WAV, FLAC, M4A, OGG or AAC file at 12%, 25% or 45% gain. Short music fades out while game audio continues. Choose music you have permission to use.
+3. Continuous keeps every moment between the first and last kill. Adaptive can shorten pauses. Local transient detection adjusts a safe lead-in by up to 0.52 seconds to align the last kill of a shot with an accent. Shots without suitable accents keep their timing. Choose Auto, brief blur, dip to black or hard cuts. Tight handles always cut directly.
+4. Build a preview and click rounds to seek. Preview again after changes. Confirm to export from the original recordings. Matching previews are reused.
+
+The local project stores editable settings and order in `montage.request.json`, timings and effects in `montage.timeline.json`, and playback in `montage.preview.mp4`. From the CLI run `highlights.py --work <project> montage` using the existing request. Append `--confirm-output <new-file.mp4>` after reviewing it.
+
 ## Quick start
 
 1. Download the file ending in **Windows-x64-Setup.exe** from [Releases](https://github.com/Eason-LYU/valcut/releases/latest). The installer is unsigned. Check it against the published SHA-256 using Get-FileHash. Choose English or Simplified Chinese during setup. The app follows the Windows display language on first launch. Use **中文 / EN** in the top bar to switch and save your preference.

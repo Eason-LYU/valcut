@@ -120,6 +120,7 @@ partial class Studio {
    var model=(Dictionary<string,object>)config["model"];
    customModel=(string)model["backend"]!="bundled";
   }catch(Exception){Status(Lang.T("请检查 config.json 的模型设置"));}
+  B("montage").Click+=(s,e)=>{if(inLibrary)Scan(true);else ShowMontage(null);};
   B("models").Click+=(s,e)=>ShowModels();
   work=Path.Combine(home,"review");
   SetupLibrary();
@@ -266,7 +267,7 @@ partial class Studio {
   N<Border>("library").IsEnabled=!on;
   N<TextBox>("player").IsEnabled=!on;
   RefreshMedia();
-  foreach(var k in new[]{"choose","clear","file","folder","open","models","language","libraryTab","reviewTab"})B(k).IsEnabled=!on;
+  foreach(var k in new[]{"choose","clear","file","folder","open","models","montage","language","libraryTab","reviewTab"})B(k).IsEnabled=!on;
   foreach(var k in new[]{"style","filter","inputMode","quality","mode","cut"})N<ComboBox>(k).IsEnabled=!on;
   N<ComboBox>("cut").IsEnabled=!on&&Index("style")!=2;
   items.IsEnabled=!on;
@@ -373,7 +374,7 @@ partial class Studio {
   info.CreateNoWindow=true;info.UseShellExecute=false;info.WorkingDirectory=root;
   info.RedirectStandardOutput=info.RedirectStandardError=true;info.StandardOutputEncoding=info.StandardErrorEncoding=Encoding.UTF8;
   if(!String.IsNullOrEmpty(apiKey))info.EnvironmentVariables["GEMINI_API_KEY"]=apiKey;
-  bool canCancel=args.StartsWith("scan ")||args.StartsWith("verify ");
+  bool canCancel=args.StartsWith("scan ")||args.StartsWith("verify ")||args.StartsWith("montage");
   if(canCancel){
    cancelPath=Path.Combine(home,".stop-"+Guid.NewGuid().ToString("N"));
    info.EnvironmentVariables["POV_STUDIO_CANCEL"]=cancelPath;
@@ -414,12 +415,13 @@ partial class Studio {
   File.WriteAllText(Path.Combine(path,"source.txt"),source);
   return path;
  }
- async void Scan(){
+ async void Scan(bool mix=false){
   if(busy||!inLibrary)return;
   var paths=SelectedMedia();
-  if(paths.Length==0)return;
+  if(paths.Length==0){Status(Lang.T("请先在素材箱勾选录像"));return;}
   string missing=paths.FirstOrDefault(p=>!File.Exists(p));
   if(missing!=null){Status(Lang.T("文件缺失，请取消勾选或重新添加  ")+missing);return;}
+  bool ready=false;
   SaveDraft();Stop();SetBusy(true);
   Status(String.Format(Lang.T("正在本机识别 {0} 段录像…"),paths.Length));
   try{
@@ -432,6 +434,7 @@ partial class Studio {
    Load(dir,false);
    if(work==dir&&rows.Count>0){
     Choose(true);
+    ready=true;
     SaveDraft();
     var stats=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(work,"last-run.json")));
     Status(String.Format(Lang.T("识别完成 · {0} 段录像 · {1:F1} 秒 · 预选 {2} 组，请核对后确认导出"),paths.Length,Convert.ToDouble(stats["elapsed_seconds"]),rows.Count(a=>a.Pick)));
@@ -439,6 +442,7 @@ partial class Studio {
   }
   catch(OperationCanceledException){Status(Lang.T("识别已停止，重新开始可复用已完成的缓存。"));}
   catch(Exception e){Error(e);}finally{SetBusy(false);}
+  if(ready&&mix)ShowMontage(null);
  }
  async void Verify(){
   bool flash=backend==2;
@@ -525,6 +529,7 @@ partial class Studio {
     }
    }
    if(!snapshot.SequenceEqual(rows.Where(c=>c.Pick).Select(c=>c.id)))throw new Exception("Selection changed");
+   ShowMontage(dest+".montage.png");
    File.WriteAllText(dest+".every.txt",Text("picked").Text);
    N<ComboBox>("mode").SelectedIndex=2;
    if(B("export").IsEnabled!=rows.Any(a=>a.Pick&&Multi(a)))throw new Exception("Invalid dual export state");

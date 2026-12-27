@@ -62,6 +62,10 @@ def main():
     app.add_argument('--quality',choices=['compact','standard','high'])
     app.add_argument('--cut',choices=['smart','continuous','classic'])
     commands.add_parser('render').add_argument('output',type=Path)
+    mix=commands.add_parser('montage')
+    action=mix.add_mutually_exclusive_group()
+    action.add_argument('--confirm-output',type=Path)
+    action.add_argument('--layout',action='store_true')
     args=p.parse_args()
     work=args.work.resolve()
     cfg=load(args.config)
@@ -121,6 +125,10 @@ def main():
         approve(work,cfg,sel['ids'] if sel is not None else args.ids,args.style or cfg['style'],
                 sel['revision'] if sel is not None else None)
         print(tr('已更新审核结果和时间轴'),work/'timeline.json')
+    elif args.command=='montage':
+        from montage import montage,layout
+        if args.layout:return layout(work,cfg)
+        montage(work,cfg,args.confirm_output.resolve() if args.confirm_output else None)
     elif args.command=='render':
         render(work,args.output.resolve(),cfg)
 
