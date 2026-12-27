@@ -1,0 +1,104 @@
+{
+  "fps": 4,
+  "proxy_workers": 3,
+  "hud": {
+    "feed": [
+      1300,
+      96,
+      1900,
+      34,
+      39,
+      5
+    ],
+    "pov": [
+      116,
+      817,
+      447,
+      856
+    ],
+    "scores": [
+      [
+        799,
+        31,
+        847,
+        69
+      ],
+      [
+        1073,
+        31,
+        1121,
+        69
+      ]
+    ],
+    "banner": [
+      674,
+      119,
+      1246,
+      325
+    ]
+  },
+  "names": [],
+  "fixed_player": "",
+  "input_mode": "auto",
+  "mode": "multi",
+  "quality": "standard",
+  "cut": "smart",
+  "qualities": {
+    "compact": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "cq": 23
+    },
+    "standard": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 60,
+      "cq": 19
+    },
+    "high": {
+      "width": 2560,
+      "height": 1440,
+      "fps": 60,
+      "cq": 16
+    }
+  },
+  "style": "clean",
+  "styles": {
+    "clean": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 60,
+      "pre": 3.0,
+      "post": 2.5,
+      "label": false
+    },
+    "vertical": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 60,
+      "pre": 2.0,
+      "post": 1.5,
+      "label": true
+    },
+    "recap": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 60,
+      "pre": 5.0,
+      "post": 4.0,
+      "label": true
+    }
+  },
+  "audio_track": 0,
+  "cq": 18,
+  "model": {
+    "backend": "bundled",
+    "name": "Qwen3-VL-8B-Instruct Q4_K_M",
+    "frames": 5,
+    "max_frame_width": 672,
+    "layers": "auto",
+    "audio": false,
+    "flash_name": "gemini-3.5-flash-lite"
+  }
+}

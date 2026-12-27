@@ -1,0 +1,176 @@
+import tempfile,unittest
+import os
+from unittest.mock import patch
+from media import Path,ROOT,load,save,fingerprint,checkpoint,ProxyBatch,previous_scans
+from review import groups,approve,validate,revision,timeline
+from render import render
+from vlm import request,verify,retry_marker,focus_candidate
+from backends import local_config,model_files
+
+def event(t,person='Alice',score='4-2',mine=True):
+    return dict(time=t,seen=t+.5,pov=person,killer=person,mine=mine,score=score)
+
+def count(*events,views=()):
+    return [len(g) for g in groups(dict(events=events,views=views))]
+
+class Rules(unittest.TestCase):
+    def test_backend_is_explicit(self):
+        cfg=dict(backend='bundled',name='test',audio=True)
+        gemma=local_config(cfg,'gemma')
+        self.assertEqual(gemma['backend'],'gemma')
+        self.assertFalse(gemma['audio'])
+        self.assertNotEqual(model_files('gemma'),model_files('bundled'))
+        self.assertEqual(local_config(gemma,'qwen')['backend'],'bundled')
+        self.assertIs(local_config(cfg,None),cfg)
+    def test_focus_selects_risk(self):
+        base=dict(flags=[],confidence=.94,kills=3,events=[event(1),event(4),event(6)])
+        self.assertFalse(focus_candidate(base))
+        for changes in (dict(flags=['有重复名字']),dict(confidence=.80),dict(kills=5),
+                        dict(events=[event(1),event(1.25)]),dict(model=dict(agrees=False))):
+            self.assertTrue(focus_candidate(dict(base,**changes)))
+    def test_single(self):
+        self.assertEqual(count(event(1),event(3,mine=False)),[])
+    def test_cross_round(self):
+        self.assertEqual(count(event(1),event(2,score='5-2')),[])
+    def test_cross_player(self):
+        self.assertEqual(count(event(1),event(2,'Bob')),[])
+        self.assertEqual(count(event(1),event(5),views=[(2,'Bob'),(4,'Alice')]),[])
+    def test_full_round(self):
+        self.assertEqual(count(event(1),event(109)),[])
+        self.assertEqual(count(event(1),event(45),event(109)),[3])
+        self.assertEqual(count(*(event(i) for i in range(5))),[5])
+    def test_two_rounds_one_source(self):
+        self.assertEqual(count(*(event(t,score='3-2' if t<5 else '4-2') for t in range(8))),[5,3])
+    def test_no_round(self):
+        self.assertEqual(count(*(event(i,score='') for i in range(9))),[])
+    def test_loopback_only(self):
+        with patch('vlm.http.client.HTTPConnection') as c:
+            c.return_value.getresponse.return_value.status=302
+            c.return_value.getresponse.return_value.read.return_value=b''
+            with self.assertRaises(RuntimeError):request(8080,'/test',{})
+            c.assert_called_once_with('127.0.0.1',8080,timeout=240)
+
+    def test_marker_retry_cannot_change_evidence(self):
+        row=dict(events=[event(4)])
+        result=dict(verdict='uncertain',readings=[['Alice','IV']])
+        for read in ('Bob','Alice'):
+            review=dict(frames=5,result=result)
+            with patch('evidence.zoom_name',return_value=b'crop'),patch('vlm.request') as local:
+                local.return_value={'choices':[{'message':{'content':'{"name":"'+read+'"}'}}]}
+                retry_marker(review,row,None,dict(port=1,hud={},name='test'))
+                self.assertEqual(review['result']['verdict'],'matched' if read=='Alice' else 'uncertain')
+                self.assertEqual(result['readings'],[['Alice','IV']])
+                self.assertEqual(row['events'][0]['killer'],'Alice')
+
+class Approval(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory(dir=ROOT)
+        self.addCleanup(temp.cleanup)
+        self.work=Path(temp.name)
+        self.cfg=load(ROOT/'config.json')
+        self.src=self.work/'test.mp4'
+        self.src.write_bytes(b'unit test marker')
+        self.rows=[dict(id='KTEST',source=str(self.src),key=fingerprint(self.src),selected=False,first=4,
+            last=20,duration=25,limits=[0,25],events=[event(4),event(20)],flags=[],score='4-2',player='Alice',
+            kills=2,ace=False,eligible=True,confidence=.95,first_tc='4',last_tc='20',thumbnail='',evidence='')]
+        save(self.work/'candidates.json',self.rows)
+    def test_no_automatic_render(self):
+        with self.assertRaises(ValueError):render(self.work,self.work/'out.mp4',self.cfg)
+    def test_batch_restores_original_order(self):
+        bigger=self.work/'second.mp4'
+        bigger.write_bytes(b'larger original with different duration')
+        batch=ProxyBatch([self.src,bigger],self.work,4,3)
+        def fake(i,path,*args):
+            return dict(source=str(path)),1
+        with patch('media._prepare_one',side_effect=fake):
+            data=[Path(r['source']).stem for r in batch]
+        records,data=batch.ordered(data)
+        self.assertEqual(data,['test','second'])
+        self.assertEqual(records,load(self.work/'media.json'))
+    def test_previous_scan_requires_same_file_and_rate(self):
+        prior=self.work/'projects'/'first'
+        work=prior.parent/'second'
+        (prior/'proxy').mkdir(parents=True)
+        key=fingerprint(self.src)
+        proxy=prior/'proxy'/(key+'-4.mp4')
+        proxy.write_bytes(b'proxy-test')
+        save(prior/'media.json',[dict(key=key,rate=4,proxy=proxy.name)])
+        save(prior/'candidates.json',self.rows)
+        with patch('media.ROOT',self.work):
+            self.assertEqual(previous_scans(work,[self.src],4),{key:proxy})
+            self.assertFalse(previous_scans(work,[self.src],6))
+            self.assertFalse(previous_scans(self.work,[self.src],4))
+            self.src.write_bytes(b'changed')
+            self.assertFalse(previous_scans(work,[self.src],4))
+    def test_verify_cache(self):
+        cfg=dict(self.cfg['model'],hud=self.cfg['hud'])
+        (self.work/'proxy').mkdir()
+        proxy=self.work/'proxy/test.mp4'
+        proxy.write_bytes(b'test')
+        self.rows[0].update(proxy=proxy.name)
+        save(self.work/'candidates.json',self.rows)
+        rev=revision(self.rows)
+        with patch('vlm.engine') as server,patch('vlm.classify') as classify,patch('vlm.model_files',return_value=(self.src,)):
+            classify.side_effect=lambda r,w,c:dict(name=cfg['name'],result=dict(verdict='matched',kills=2))
+            self.assertEqual(verify(self.work,cfg,None,focus=True)['skipped'],1)
+            server.assert_not_called()
+            self.assertEqual(verify(self.work,cfg,None)['processed'],1)
+            self.assertEqual(verify(self.work,cfg,None)['cached'],1)
+            self.assertEqual(server.call_count,1)
+            proxy.write_bytes(b'changed')
+            self.assertEqual(verify(self.work,cfg,None)['processed'],1)
+            self.assertEqual(verify(self.work,cfg,None,force=True)['processed'],1)
+            self.assertEqual(verify(self.work,dict(cfg,frames=9),None)['processed'],1)
+            self.assertEqual(verify(self.work,local_config(cfg,'gemma'),None)['processed'],1)
+            self.assertEqual(classify.call_count,5)
+            self.assertEqual(revision(load(self.work/'candidates.json')),rev)
+            self.assertFalse((self.work/'approved.json').exists())
+    def test_cancel_marker(self):
+        marker=self.work/'stop'
+        with patch.dict(os.environ,POV_STUDIO_CANCEL=str(marker)):
+            checkpoint()
+            marker.touch()
+            with self.assertRaises(InterruptedError):checkpoint()
+            marker.unlink()
+            checkpoint()
+        self.assertFalse((self.work/'approved.json').exists())
+    def test_flash_requires_explicit_ids(self):
+        with patch('vlm.flash') as remote:
+            with self.assertRaises(ValueError):verify(self.work,self.cfg['model'],None,True)
+            with self.assertRaises(ValueError):verify(self.work,self.cfg['model'],['BAD'],True)
+            with self.assertRaises(ValueError):verify(self.work,dict(backend='flash'),['KTEST'])
+            remote.assert_not_called()
+    def test_multi_blocks_double(self):
+        with self.assertRaises(ValueError):approve(self.work,self.cfg,['KTEST'],'clean')
+    def test_single_in_every(self):
+        self.cfg['mode']='every'
+        self.rows[0].update(kills=1,last=4,events=[event(4,score='')],score='')
+        save(self.work/'candidates.json',self.rows)
+        approve(self.work,self.cfg,['KTEST'],'clean')
+        self.assertEqual(load(self.work/'timeline.json')['segments'][0]['kills'],1)
+    def test_preserve_each_kill(self):
+        r=self.rows[0]
+        r.update(selected=True,kills=3,events=[event(4),event(7),event(20)])
+        for key,whf in [('compact',(1920,1080,30)),('standard',(1920,1080,60)),('high',(2560,1440,60))]:
+            plan=timeline([r],'clean',dict(self.cfg,quality=key))
+            self.assertEqual(tuple(plan['settings'][k] for k in ('width','height','fps')),whf)
+            self.assertEqual(len(plan['segments']),2)
+            validate([r],plan,[r['id']])
+            plan['segments'].pop()
+            with self.assertRaises(ValueError):validate([r],plan,[r['id']])
+    def test_stale_or_unknown(self):
+        for ids,rev in [(['KTEST'],'stale'),(['BAD'],None),([],None),(['KTEST','KTEST'],None)]:
+            with self.assertRaises(ValueError):approve(self.work,self.cfg,ids,'clean',rev)
+    def test_guard(self):
+        self.cfg.update(mode='every',cut='continuous')
+        approve(self.work,self.cfg,['KTEST'],'clean',revision(self.rows))
+        rows=load(self.work/'candidates.json')
+        plan=load(self.work/'timeline.json')
+        s=plan['segments'][0]
+        self.assertEqual((s['start'],s['end']),(1,22.5))
+        for field,v in [('start',5),('end',19),('kills',1),('source','other.mp4')]:
+            with self.assertRaises(ValueError):validate(rows,dict(segments=[dict(s,**{field:v})]),['KTEST'])
+        self.src.write_bytes(b'new')
+        with self.assertRaises(ValueError):validate(rows,plan,['KTEST'])
+
+if __name__=='__main__': unittest.main()

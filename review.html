@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>回合复核 · POV</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1319;color:#edf2f7;font:15px/1.6 "Microsoft YaHei",sans-serif}
+main,header,nav{width:min(1500px,94%);margin:auto}header{padding:32px 0 16px}h1{font-size:30px;margin:0}b,strong,a{color:#75e2cc}
+p{margin:7px 0;color:#a3b6c5}.warn{color:#ffc08b}nav,.meta,.row{display:flex;gap:18px;align-items:center}
+nav{position:sticky;top:0;background:#0d1319f7;z-index:2;padding:14px 0;flex-wrap:wrap}
+button,select{font:inherit;cursor:pointer;padding:7px 16px;border:0;border-radius:6px;background:#283542;color:white}
+#confirm{background:#75e2cc;color:#09272b;margin-left:auto;font-weight:bold}button:disabled{opacity:.4}
+article{padding:16px 20px 20px;background:#18232f;border:1px solid #2a3742;margin-bottom:18px;border-radius:9px}
+article:has(:checked){border-color:#75e2cc}label{cursor:pointer;font-size:17px}input{accent-color:#75e2cc;vertical-align:middle;width:19px;height:19px}
+.meta{justify-content:space-between;margin-bottom:14px;flex-wrap:wrap}span{font:14px Consolas,monospace;color:#b1c6d5}
+video{width:32%;background:#090d10;aspect-ratio:16/9}.row div{flex:1;min-width:0}img{width:100%;max-width:1120px}a{overflow-wrap:anywhere}
+@media(max-width:900px){.row{display:block}video{width:100%}nav{gap:6px}#confirm{margin:0}}
+</style>
+<header><h1>回合复核 <b> / POV</b></h1><p>播放原片核对首末杀和回合连续性。证据条从左到右依次为时间、当前视角、击杀信息。OCR 分值仅表示文字匹配情况。</p>
+<p>实录显示击杀者区域和完整击杀行。仅勾选本人的完整片段。浏览器播放原片，精剪预览请打开桌面版。下载审核单不会自动渲染。</p></header>
+<nav><select id="mode"><option value="multi">多杀 · 同回合 ≥3</option><option value="every">逐杀 · 全部击杀</option></select>
+<select id="filter"><option value="0">全部候选</option><option value="5">ACE · 5K</option><option value="4">四杀</option><option value="3">三杀</option><option value="2">双杀</option><option value="1">单杀</option></select>
+<b id="status"></b><button id="clear">清空选择</button><button id="confirm">下载审核单</button></nav>
+<main>@@CARDS@@</main>
+<script>
+const all=Array.from(document.querySelectorAll("article")), get=id=>document.getElementById(id)
+function update(){
+ const eligible=a=>get('mode').value==='every'||a.dataset.multi==='1'
+ const selected=all.filter(a=>eligible(a)&&a.querySelector('input').checked).map(a=>a.querySelector('input').value)
+ all.forEach(a=>{a.hidden=!eligible(a)||(+get('filter').value!==0 && a.dataset.n!==get('filter').value);if(a.hidden)a.querySelector('video').pause()})
+ get('status').textContent='共 '+all.filter(eligible).length+' 组　已选 '+selected.length+' 组'
+ get('confirm').disabled=!selected.length
+ return selected
+}
+document.onchange=update
+get('clear').onclick=()=>{all.forEach(a=>a.querySelector('input').checked=false);update()}
+get('confirm').onclick=()=>{
+ const file=new Blob([JSON.stringify({revision:"@@REV@@",ids:update(),mode:get('mode').value},null,2)],{type:"application/json"})
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download="selection.json";a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+document.addEventListener('play',e=>document.querySelectorAll('video').forEach(v=>{if(v!==e.target)v.pause()}),true)
+update()
+</script></html>
