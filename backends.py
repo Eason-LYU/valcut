@@ -1,4 +1,5 @@
 """Local llama.cpp lifecycle and explicitly requested Flash review."""
+from localize import tr
 import http.client, json, os, socket, subprocess, time, re, base64, secrets
 from contextlib import contextmanager
 from media import ROOT
@@ -26,7 +27,7 @@ def engine(cfg,work):
     weights,vision=model_files(cfg['backend'])
     exe=ROOT/'tools'/'vlm'/'llama-server.exe'
     if not all(p.is_file() for p in (exe,weights,vision)):
-        raise ValueError('请在「模型管理」下载本地模型，或直接审核并导出。')
+        raise ValueError(tr('请在「模型管理」下载本地模型，或直接审核并导出。'))
     alias='pov-gemma' if gemma else 'pov-qwen'
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
@@ -39,7 +40,7 @@ def engine(cfg,work):
     devices=subprocess.run([str(exe),'--list-devices'],capture_output=True,timeout=30)
     match=re.search(rb'(Vulkan\d+): NVIDIA',devices.stdout+devices.stderr)
     if match:cmd+=['--device',match[1].decode('ascii')]
-    print('正在装载本地视觉模型 '+cfg['name']+'…',flush=True)
+    print(tr('正在装载本地视觉模型 ')+cfg['name']+'…',flush=True)
     with (work/'model-server.log').open('wb') as log:
         token=secrets.token_urlsafe(32)
         p=subprocess.Popen(cmd,stdout=log,stderr=log,stdin=subprocess.DEVNULL,
@@ -49,7 +50,7 @@ def engine(cfg,work):
             deadline=time.monotonic()+180
             while time.monotonic()<deadline:
                 if p.poll() is not None:
-                    raise RuntimeError('模型服务启动失败，详情见 model-server.log')
+                    raise RuntimeError(tr('模型服务启动失败，详情见 model-server.log'))
                 conn=http.client.HTTPConnection('127.0.0.1',port,timeout=2)
                 try:
                     conn.request('GET','/health',headers={'Authorization':'Bearer '+token})
@@ -58,7 +59,7 @@ def engine(cfg,work):
                     pass
                 finally:conn.close()
                 time.sleep(.4)
-            else:raise RuntimeError('加载模型超时，详情见 model-server.log')
+            else:raise RuntimeError(tr('加载模型超时，详情见 model-server.log'))
             yield dict(cfg,backend='openai-local',port=port,alias=alias,local_token=token)
         finally:
             if p.poll() is None:
@@ -68,13 +69,13 @@ def engine(cfg,work):
 
 def flash(prompt,images,name):
     key=os.environ.get('GEMINI_API_KEY')
-    if not key:raise ValueError('没有配置 GEMINI_API_KEY，未向外发送任何帧。')
+    if not key:raise ValueError(tr('没有配置 GEMINI_API_KEY，未向外发送任何帧。'))
     if not re.fullmatch(r'gemini-[a-z0-9.-]+',name) or not 1<=len(images)<=10:
-        raise ValueError('Flash 模型名或图片数量无效')
+        raise ValueError(tr('Flash 模型名或图片数量无效'))
     parts=[dict(text=prompt)]
     for im in images:
         if len(im)>1500000 or not im.startswith(b'\xff\xd8'):
-            raise ValueError('仅接受候选 JPEG 帧')
+            raise ValueError(tr('仅接受候选 JPEG 帧'))
         parts.append(dict(inlineData=dict(mimeType='image/jpeg',data=base64.b64encode(im).decode('ascii'))))
     body=dict(contents=[dict(role='user',parts=parts)],
               generationConfig=dict(temperature=0,responseMimeType='application/json'))
@@ -83,6 +84,6 @@ def flash(prompt,images,name):
         conn.request('POST','/v1beta/models/'+name+':generateContent',json.dumps(body).encode(),
                      {'x-goog-api-key':key,'Content-Type':'application/json'})
         resp=conn.getresponse()
-        if resp.status!=200:raise RuntimeError(f'Flash 服务返回 HTTP {resp.status}，请检查模型名、额度和网络')
+        if resp.status!=200:raise RuntimeError(tr('Flash 服务返回 HTTP {}，请检查模型名、额度和网络', resp.status))
         return json.loads(resp.read())['candidates'][0]['content']['parts'][-1]['text']
     finally:conn.close()

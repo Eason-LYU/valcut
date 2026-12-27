@@ -1,4 +1,5 @@
 """Evidence-only review. The remote backend is available via explicit CLI opt-in."""
+from localize import tr
 from backends import engine,flash,model_files
 import base64, http.client, json, re, subprocess, tempfile, hashlib, time
 import cv2 as cv
@@ -14,7 +15,7 @@ def request(port,endpoint,body,token=None):
         reply=conn.getresponse()
         raw=reply.read()
         if reply.status!=200:
-            raise RuntimeError(f'本地模型服务 HTTP {reply.status} '+raw[:300].decode('utf8','replace'))
+            raise RuntimeError(tr('本地模型服务 HTTP {} ', reply.status)+raw[:300].decode('utf8','replace'))
         return json.loads(raw)
     finally:
         conn.close()
@@ -63,10 +64,10 @@ def classify(row,work,cfg):
             if p.returncode: raise RuntimeError(p.stderr[-600:].decode('utf8','replace'))
             answer=p.stdout.decode('utf8','replace')
     elif kind=='ollama':
-        if 'cloud' in name.lower():raise ValueError('仅允许本地模型')
+        if 'cloud' in name.lower():raise ValueError(tr('仅允许本地模型'))
         info=request(cfg['port'],'/api/show',{'model':name})
         if info.get('remote_host') or info.get('remote_model') or 'Q4' not in info.get('details',{}).get('quantization_level','').upper():
-            raise ValueError('请指定本地 Q4 模型')
+            raise ValueError(tr('请指定本地 Q4 模型'))
         result=request(cfg['port'],'/api/chat',dict(model=name,stream=False,format='json',keep_alive='2m',
                 options=dict(temperature=0,num_ctx=8192,num_predict=320),
                 messages=[dict(role='user',content=prompt,images=list(map(b64,images)))]))
@@ -93,9 +94,9 @@ def classify(row,work,cfg):
     elif kind=='flash' and cfg.get('allow_once'):
         answer=flash(prompt,images,name)
     else:
-        raise ValueError('未知的本地后端，外部服务需明确选择 --flash')
+        raise ValueError(tr('未知的本地后端，外部服务需明确选择 --flash'))
     match=re.search(r'\{[^{}]+\}',answer)
-    if not match:raise ValueError('本地模型未返回有效 JSON '+answer[:200])
+    if not match:raise ValueError(tr('本地模型未返回有效 JSON ')+answer[:200])
     result=interpret(match.group(),row['events'])
     review=dict(name=name,frames=len(images),result=result)
     if kind=='openai-local' and result['verdict']=='uncertain' and not row.get('live'):
@@ -151,17 +152,17 @@ def cache_path(work,row,cfg):
 def verify(work,cfg,ids,use_flash=False,force=False,focus=False):
     started=time.perf_counter()
     rows=load(work/'candidates.json')
-    if ids and set(ids)-{r['id'] for r in rows}:raise ValueError('复核清单含未知编号')
+    if ids and set(ids)-{r['id'] for r in rows}:raise ValueError(tr('复核清单含未知编号'))
     targets=[r for r in rows if (r['id'] in ids if ids else r.get('eligible',True))]
-    if not targets:raise ValueError('没有可复核候选')
+    if not targets:raise ValueError(tr('没有可复核候选'))
     if use_flash:
-        if not ids:raise ValueError('使用 Flash 必须通过 --ids 限定候选')
+        if not ids:raise ValueError(tr('使用 Flash 必须通过 --ids 限定候选'))
         cfg=dict(cfg,backend='flash',allow_once=True,name=cfg.get('flash_name','gemini-3.5-flash-lite'))
-    elif cfg['backend']=='flash':raise ValueError('请使用本地默认配置')
+    elif cfg['backend']=='flash':raise ValueError(tr('请使用本地默认配置'))
     stats=dict(name=cfg['name'],selected=len(targets),skipped=0,cached=0,processed=0,load_seconds=0,items=[])
     local=cfg['backend'] in ('gemma','bundled')
     if local and not all(p.is_file() for p in model_files(cfg['backend'])):
-        raise ValueError('尚未安装此模型，请打开「模型管理」下载。扫描和导出无需下载。')
+        raise ValueError(tr('尚未安装此模型，请打开「模型管理」下载。扫描和导出无需下载。'))
     pending=[]
     for row in targets:
         checkpoint()
@@ -185,7 +186,7 @@ def verify(work,cfg,ids,use_flash=False,force=False,focus=False):
             stats['load_seconds']=round(time.perf_counter()-t,3)
             for i,(row,path) in enumerate(pending,1):
                 checkpoint()
-                print(f"复核候选   {i}/{len(pending)}   {row['id']}   已复用 {stats['cached']} 组",flush=True)
+                print(tr('复核候选   {}/{}   {}   已复用 {} 组', i, len(pending), row['id'], stats['cached']),flush=True)
                 t=time.perf_counter()
                 item=classify(row,work,active)
                 result=item['result']
@@ -199,5 +200,5 @@ def verify(work,cfg,ids,use_flash=False,force=False,focus=False):
                 publish(work,rows)
     stats['elapsed_seconds']=round(time.perf_counter()-started,3)
     save(work/'last-verify.json',stats)
-    print(f"复核完成   新读 {stats['processed']} 组，复用 {stats['cached']} 组，跳过 {stats['skipped']} 组，用时 {stats['elapsed_seconds']} 秒",flush=True)
+    print(tr('复核完成   新读 {} 组，复用 {} 组，跳过 {} 组，用时 {} 秒', stats['processed'], stats['cached'], stats['skipped'], stats['elapsed_seconds']),flush=True)
     return stats

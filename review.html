@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>回合复核 · POV</title>
+<title>回合复核 · VALCUT</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d1319;color:#edf2f7;font:15px/1.6 "Microsoft YaHei",sans-serif}
 main,header,nav{width:min(1500px,94%);margin:auto}header{padding:32px 0 16px}h1{font-size:30px;margin:0}b,strong,a{color:#75e2cc}
@@ -14,19 +14,30 @@ article:has(:checked){border-color:#75e2cc}label{cursor:pointer;font-size:17px}i
 video{width:32%;background:#090d10;aspect-ratio:16/9}.row div{flex:1;min-width:0}img{width:100%;max-width:1120px}a{overflow-wrap:anywhere}
 @media(max-width:900px){.row{display:block}video{width:100%}nav{gap:6px}#confirm{margin:0}}
 </style>
-<header><h1>回合复核 <b> / POV</b></h1><p>播放原片核对首末杀和回合连续性。证据条从左到右依次为时间、当前视角、击杀信息。OCR 分值仅表示文字匹配情况。</p>
-<p>实录显示击杀者区域和完整击杀行。仅勾选本人的完整片段。浏览器播放原片，精剪预览请打开桌面版。下载审核单不会自动渲染。</p></header>
-<nav><select id="mode"><option value="multi">多杀 · 同回合 ≥3</option><option value="every">逐杀 · 全部击杀</option></select>
-<select id="filter"><option value="0">全部候选</option><option value="5">ACE · 5K</option><option value="4">四杀</option><option value="3">三杀</option><option value="2">双杀</option><option value="1">单杀</option></select>
-<b id="status"></b><button id="clear">清空选择</button><button id="confirm">下载审核单</button></nav>
+<header><button id="language" style="float:right">EN</button><h1><span style="font:inherit;color:inherit" data-en="Round review">回合复核</span> <b> / VALCUT</b></h1><p data-en="Play the source to check the first and last kills and round continuity. Evidence shows time, POV and kill feed. OCR scores measure text matches only.">播放原片核对首末杀和回合连续性。证据条从左到右依次为时间、当前视角、击杀信息。OCR 分值仅表示文字匹配情况。</p>
+<p data-en="Live clips show the killer and kill feed. Keep only complete clips for the current POV. Preview trimmed cuts in the desktop app. Downloading a selection does not start a render.">实录显示击杀者区域和完整击杀行。仅勾选本人的完整片段。浏览器播放原片，精剪预览请打开桌面版。下载审核单不会自动渲染。</p></header>
+<nav><select id="mode"><option value="multi" data-en="Multi · 3+ per round">多杀 · 同回合 ≥3</option><option value="every" data-en="Every kill">逐杀 · 全部击杀</option></select>
+<select id="filter"><option value="0" data-en="All clips">全部候选</option><option value="5">ACE · 5K</option><option value="4" data-en="4K">四杀</option><option value="3" data-en="3K">三杀</option><option value="2" data-en="2K">双杀</option><option value="1" data-en="1K">单杀</option></select>
+<b id="status"></b><button id="clear" data-en="Clear selection">清空选择</button><button id="confirm" data-en="Download selection">下载审核单</button></nav>
 <main>@@CARDS@@</main>
 <script>
 const all=Array.from(document.querySelectorAll("article")), get=id=>document.getElementById(id)
+let english='@@LANG@@'==='en'
+const labels=Array.from(document.querySelectorAll('[data-en]'),el=>[el,el.textContent])
+function setLanguage(){
+ document.documentElement.lang=english?'en':'zh-CN'
+ document.title=english?'Round review · VALCUT':'回合复核 · VALCUT'
+ get('language').textContent=english?'中文':'EN'
+ labels.forEach(([el,zh])=>el.textContent=english?el.dataset.en:zh)
+ document.querySelectorAll('img').forEach(img=>img.alt=english?'Time / POV / Kill feed':'时间 / 视角名 / 击杀行')
+ update()
+}
+get('language').onclick=()=>{english=!english;setLanguage()}
 function update(){
  const eligible=a=>get('mode').value==='every'||a.dataset.multi==='1'
  const selected=all.filter(a=>eligible(a)&&a.querySelector('input').checked).map(a=>a.querySelector('input').value)
  all.forEach(a=>{a.hidden=!eligible(a)||(+get('filter').value!==0 && a.dataset.n!==get('filter').value);if(a.hidden)a.querySelector('video').pause()})
- get('status').textContent='共 '+all.filter(eligible).length+' 组　已选 '+selected.length+' 组'
+ get('status').textContent=english?all.filter(eligible).length+' clips · '+selected.length+' selected':'共 '+all.filter(eligible).length+' 组　已选 '+selected.length+' 组'
  get('confirm').disabled=!selected.length
  return selected
 }
@@ -38,5 +49,5 @@ get('confirm').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 document.addEventListener('play',e=>document.querySelectorAll('video').forEach(v=>{if(v!==e.target)v.pause()}),true)
-update()
+setLanguage()
 </script></html>

@@ -1,4 +1,5 @@
 """Offline PP-OCRv5 mobile via ONNX Runtime. Coordinates in the normalized HUD."""
+from localize import tr
 import cv2 as cv
 import numpy as np
 import onnxruntime as ort
@@ -17,7 +18,7 @@ class Reader:
         def model(name):
             path=ROOT/'models'/(name+'.onnx')
             if not path.is_file():
-                raise ValueError('缺少 PP-OCRv5 模型，请先运行 install.ps1')
+                raise ValueError(tr('缺少 PP-OCRv5 模型，请重新安装瓦片'))
             m=ort.InferenceSession(str(path),opts,providers=['CPUExecutionProvider'])
             return lambda x:m.run(None,{m.get_inputs()[0].name:x})[0],m
         self.detect,_=model('det')

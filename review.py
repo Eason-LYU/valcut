@@ -1,3 +1,4 @@
+from localize import tr, english_flag, language
 import csv, hashlib, html, json, math
 from pathlib import Path
 import cv2 as cv
@@ -35,13 +36,13 @@ def frame_at(cap,t,rate):
     cap.set(cv.CAP_PROP_POS_FRAMES,round(t*rate))
     ok,im=cap.read()
     if not ok:
-        raise RuntimeError(f'无法解码代理帧 {tc(t)}')
+        raise RuntimeError(tr('无法解码代理帧 {}', tc(t)))
     return im
 
 def jpeg(path,im):
     ok,blob=cv.imencode('.jpg',im,[cv.IMWRITE_JPEG_QUALITY,93])
     if not ok:
-        raise RuntimeError('无法生成缩略图')
+        raise RuntimeError(tr('无法生成缩略图'))
     path.write_bytes(blob.tobytes())
 
 def contact(work,row,hud):
@@ -146,7 +147,7 @@ def build(records,results,work,cfg):
     excluded=[]
     for rec,data in zip(records,results,strict=True):
         checkpoint()
-        print('整理候选和缩略图  '+Path(rec['source']).name,flush=True)
+        print(tr('整理候选和缩略图  ')+Path(rec['source']).name,flush=True)
         data=reconcile(data,rec,work,cfg['hud'])
         scored=[(e['time'],e['score']) for e in data['events'] if e['mine'] and e['score']]
         if any(len({s for t,s in scored if start<=t<start+60})>=4 for start,_ in scored):
@@ -236,7 +237,7 @@ def timeline(rows,style,cfg):
     segments=[]
     for r in rows:
         if not r['selected']: continue
-        if mode=='multi' and (r['kills']<3 or not r['score']):raise ValueError('多杀版仅接受同回合至少三杀 '+r['id'])
+        if mode=='multi' and (r['kills']<3 or not r['score']):raise ValueError(tr('多杀版仅接受同回合至少三杀 ')+r['id'])
         for start,end in windows(r,cut,cfg['styles']['clean'] if cut=='smart' else p):
             segments.append(dict(id=r['id'],source=r['source'],player=r['player'],kills=r['kills'],ace=r['ace'],start=start,end=end))
     return dict(version=2,mode=mode,quality=quality,cut=cut,style=style,settings=p,segments=segments)
@@ -265,23 +266,25 @@ def publish(work,rows):
         link=esc(Path(r['source']).as_uri())
         start=max(0,r['first']-3)
         end=min(r['duration'],r['last']+2.5)
-        flags=esc('　'.join(r['flags']+r.get('banners',[])))
+        banners=r.get('banners',[])
+        flags=esc('　'.join(r['flags']+banners))
+        english=esc('　'.join([english_flag(flag) for flag in r['flags']]+banners))
         cards.append(f"""<article data-multi="{int(r.get('multi',r['kills']>=3 and bool(r['score'])))}" data-n="{r['kills']}"><div class="meta"><label><input type=checkbox value="{r['id']}" {'checked' if r['selected'] else ''} {'' if r.get('eligible',True) else 'disabled'}> {r['id']}　<strong>{label}</strong>　{esc(r['player'])}</label>
         <span>{esc(r['score'])}　{r['first_tc']} – {r['last_tc']}　OCR {r['confidence']:.0%}</span></div>
         <div class="row"><video controls preload="none" poster="{r['thumbnail']}" src="{link}#t={start},{end}"></video>
-        <div><img loading="lazy" src="{r['evidence']}" alt="时间 / 视角名 / 击杀行"><p class="warn">{flags}</p>
+        <div><img loading="lazy" src="{r['evidence']}" alt="时间 / 视角名 / 击杀行"><p class="warn" data-en="{english}">{flags}</p>
         <a href="{link}#t={start},{end}" target="_blank" rel="noopener">{name} ↗</a>
         <p>{esc(str(r.get('model','')))}</p></div></div></article>""")
-    page=(ROOT/'review.html').read_text(encoding='utf8').replace('@@REV@@',revision(rows)).replace('@@CARDS@@','\n'.join(cards))
+    page=(ROOT/'review.html').read_text(encoding='utf8').replace('@@LANG@@',language()).replace('@@REV@@',revision(rows)).replace('@@CARDS@@','\n'.join(cards))
     (work/'index.html').write_text(page,encoding='utf8')
 
 def approve(work,cfg,chosen,style,expected=None):
     rows=load(work/'candidates.json')
     rev=revision(rows)
     if expected is not None and rev!=expected:
-        raise ValueError('审核清单已变化，请重新勾选')
+        raise ValueError(tr('审核清单已变化，请重新勾选'))
     if not chosen or len(set(chosen))!=len(chosen) or set(chosen)-{r['id'] for r in rows}:
-        raise ValueError('请明确指定一个或多个有效且不重复的候选 ID')
+        raise ValueError(tr('请明确指定一个或多个有效且不重复的候选 ID'))
     for r in rows:
         r['selected']=r['id'] in chosen
     selected=sorted([r for r in rows if r['selected']],key=lambda r:chosen.index(r['id']))
@@ -298,33 +301,33 @@ def validate(rows,plan,allowed):
     seen=set()
     ranges={}
     mode=plan.get('mode','legacy')
-    if mode not in ('multi','every','legacy'):raise ValueError('无效剪辑模式')
+    if mode not in ('multi','every','legacy'):raise ValueError(tr('无效剪辑模式'))
     for s in plan['segments']:
         r=lookup.get(s['id'])
         if not r:
-            raise ValueError('时间轴包含未批准或重复的片段')
+            raise ValueError(tr('时间轴包含未批准或重复的片段'))
         seen.add(s['id'])
         if not r.get('eligible',True):
-            raise ValueError(s['id']+' 证据不完整，请改选完整录像')
+            raise ValueError(s['id']+tr(' 证据不完整，请改选完整录像'))
         if any('疑似重复 '+i in r['flags'] for i in seen):
-            raise ValueError(s['id']+' 与已选片段疑似重复，请只选一条')
+            raise ValueError(s['id']+tr(' 与已选片段疑似重复，请只选一条'))
         if any(s[k]!=r[k] for k in ('source','kills','ace','player')) or len(r['events'])!=r['kills'] or s['kills']<{'multi':3,'legacy':2,'every':1}[mode]:
-            raise ValueError('原片或击杀证据与清单不符')
+            raise ValueError(tr('原片或击杀证据与清单不符'))
         if not all(e['mine'] and e['score']==r['score'] and similar(e['pov'],r['player']) for e in r['events']):
-            raise ValueError('同人同回合证据不一致')
+            raise ValueError(tr('同人同回合证据不一致'))
         if (not r['score'] and mode!='every') or r['first']==0:
-            raise ValueError(s['id']+' 缺少比分或首杀前画面，不能导出')
+            raise ValueError(s['id']+tr(' 缺少比分或首杀前画面，不能导出'))
         spans=ranges.setdefault(s['id'],[])
         if not (0<=s['start']<s['end']<=r['duration']) or (spans and spans[-1][1]>s['start']):
-            raise ValueError('片段越界或重叠 '+s['id'])
+            raise ValueError(tr('片段越界或重叠 ')+s['id'])
         spans.append((s['start'],s['end']))
         if not any(s['start']<=e['time'] and s['end']>=e['seen'] for e in r['events']):
-            raise ValueError('片段缺少完整击杀')
+            raise ValueError(tr('片段缺少完整击杀'))
         if fingerprint(Path(s['source']))!=r['key']:
-            raise ValueError('原片已更改，请重新扫描')
+            raise ValueError(tr('原片已更改，请重新扫描'))
     for ident,spans in ranges.items():
         for e in lookup[ident]['events']:
             if not any(lo<=max(0,e['time']-.45) and hi>=e['seen'] for lo,hi in spans):
-                raise ValueError('剪切点截断或遗漏击杀 '+ident)
+                raise ValueError(tr('剪切点截断或遗漏击杀 ')+ident)
     if not seen:
-        raise ValueError('未选择任何片段')
+        raise ValueError(tr('未选择任何片段'))

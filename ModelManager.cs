@@ -27,7 +27,11 @@ partial class Studio {
   home=root;
   if(File.Exists(Path.Combine(root,"installed.flag"))){
    home=Environment.GetEnvironmentVariable("POV_STUDIO_HOME");
-   if(String.IsNullOrEmpty(home))home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"POV-Studio");
+   if(String.IsNullOrEmpty(home)){
+    string parent=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    string legacy=Path.Combine(parent,"POV-Studio");
+    home=Directory.Exists(legacy)?legacy:Path.Combine(parent,"VALCUT");
+   }
    Directory.CreateDirectory(home);
    if(!File.Exists(Path.Combine(home,"config.json")))File.Copy(Path.Combine(root,"config.json"),Path.Combine(home,"config.json"));
   }
@@ -47,12 +51,12 @@ partial class Studio {
    var button=M<Button>(key);
    long bytes=spec.files.Sum(f=>Bytes(FileFor(spec,f))==Convert.ToInt64(f[1])?Convert.ToInt64(f[1]):Bytes(FileFor(spec,f)+".partial"));
    bool ok=IsReady(key);
-   button.Content=activeModel==key?"暂停":ok?"重新校验":bytes>0?"继续下载":"下载模型";
+   button.Content=activeModel==key?Lang.T("暂停"):ok?Lang.T("重新校验"):bytes>0?Lang.T("继续下载"):Lang.T("下载模型");
    button.IsEnabled=activeModel==null||activeModel==key;
-   M<TextBlock>(key+"Status").Text=activeModel==key?"处理中":ok?"已安装，可离线复核":bytes>0?"已保存 "+(bytes/1e9).ToString("0.00")+" GB":"未安装";
+   M<TextBlock>(key+"Status").Text=activeModel==key?Lang.T("处理中"):ok?Lang.T("已安装，可离线复核"):bytes>0?Lang.T("已保存 ")+(bytes/1e9).ToString("0.00")+" GB":Lang.T("未安装");
   }
   M<Button>("done").IsEnabled=M<Button>("location").IsEnabled=activeModel==null;
-  M<TextBlock>("storage").Text="保存到  "+store;
+  M<TextBlock>("storage").Text=Lang.T("保存到  ")+store;
   M<TextBlock>("storage").ToolTip=store;
  }
  void Notice(string text){
@@ -69,7 +73,7 @@ partial class Studio {
  }
  void PauseDownload(){
   if(stopFile==null)return;
-  try{File.WriteAllText(stopFile,"pause");M<Button>(activeModel).IsEnabled=false;Notice("正在暂停，等待当前网络请求结束…");}
+  try{File.WriteAllText(stopFile,"pause");M<Button>(activeModel).IsEnabled=false;Notice(Lang.T("正在暂停，等待当前网络请求结束…"));}
   catch(Exception ex){Notice(ex.Message);}
  }
  async void Download(string key){
@@ -77,9 +81,10 @@ partial class Studio {
   try{
    activeModel=key;
    stopFile=Path.Combine(home,".pause-"+Guid.NewGuid().ToString("N"));
-   RefreshModels();Notice("准备校验文件和可用空间…");
+   RefreshModels();Notice(Lang.T("准备校验文件和可用空间…"));
    M<ProgressBar>("meter").Value=0;
    var start=new ProcessStartInfo(Path.Combine(root,@"runtime\python.exe"),"-B -X utf8 -u model_store.py "+key);
+   start.EnvironmentVariables["VALCUT_LANG"]=Lang.Code;
    start.WorkingDirectory=root;start.UseShellExecute=false;start.CreateNoWindow=true;
    start.RedirectStandardOutput=start.RedirectStandardError=true;
    start.StandardOutputEncoding=start.StandardErrorEncoding=Encoding.UTF8;
@@ -92,9 +97,9 @@ partial class Studio {
     string err=(await errors).Trim();
     if(p.ExitCode==0&&IsReady(key)){
      N<ComboBox>("backend").SelectedIndex=key=="gemma"?1:0;
-     Notice("校验通过。已选中 "+catalog[key].name+"，返回后点击「复核已选」即可使用。");
-    }else if(File.Exists(stopFile))Notice("下载已暂停。点击「继续下载」可恢复。");
-    else Notice(err.Length>0?err:"下载未完成，请检查磁盘和网络。");
+     Notice(Lang.T("校验通过。已选中 ")+catalog[key].name+Lang.T("，返回后点击「复核已选」即可使用。"));
+    }else if(File.Exists(stopFile))Notice(Lang.T("下载已暂停。点击「继续下载」可恢复。"));
+    else Notice(err.Length>0?err:Lang.T("下载未完成，请检查磁盘和网络。"));
    }
   }catch(Exception ex){Notice(ex.Message);}
   finally{
@@ -104,24 +109,25 @@ partial class Studio {
  }
  void CreateModelsWindow(){
   using(var reader=File.OpenRead(Path.Combine(root,"Models.xaml")))dialog=(Window)XamlReader.Load(reader);
+  Lang.Bind(dialog)();
   foreach(var name in new[]{"qwen","gemma"}){
    string key=name;M<Button>(key).Click+=(s,e)=>Download(key);
   }
   M<Button>("done").Click+=(s,e)=>dialog.Close();
   M<Button>("browse").Click+=(s,e)=>{try{Directory.CreateDirectory(store);Open(store);}catch(Exception ex){Notice(ex.Message);}};
   M<Button>("location").Click+=(s,e)=>{
-   using(var d=new Forms.FolderBrowserDialog{Description="选择模型文件夹。已下载的文件保留在原位置。"}){
+   using(var d=new Forms.FolderBrowserDialog{Description=Lang.T("选择模型文件夹。已下载的文件保留在原位置。")}){
     if(d.ShowDialog()!=Forms.DialogResult.OK)return;
     try{
      File.WriteAllText(Path.Combine(home,"model-location.txt"),d.SelectedPath);
      store=d.SelectedPath;
-     M<ProgressBar>("meter").Value=0;RefreshModels();Notice("目录已切换。原有文件未移动，切回原目录即可继续使用。");
+     M<ProgressBar>("meter").Value=0;RefreshModels();Notice(Lang.T("目录已切换。原有文件未移动，切回原目录即可继续使用。"));
     }catch(Exception ex){Notice(ex.Message);}
    }
   };
   dialog.Closing+=(s,e)=>{if(activeModel!=null){e.Cancel=true;PauseDownload();}};
   RefreshModels();
-  Notice("支持暂停和断点续传。安装成功后，可在主窗口底部切换模型。");
+  Notice(Lang.T("支持暂停和断点续传。安装成功后，可在主窗口底部切换模型。"));
  }
  void ShowModels(){
   if(busy)return;

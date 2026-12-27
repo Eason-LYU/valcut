@@ -1,3 +1,4 @@
+from localize import tr
 from pathlib import Path
 import hashlib, json, os, shutil, subprocess, time
 
@@ -6,7 +7,9 @@ ROOT = Path(__file__).resolve().parent
 def data_root():
     if not (ROOT/'installed.flag').exists():
         return ROOT
-    return Path(os.environ.get('POV_STUDIO_HOME') or Path(os.environ['LOCALAPPDATA'])/'POV-Studio')
+    if os.environ.get('POV_STUDIO_HOME'):return Path(os.environ['POV_STUDIO_HOME'])
+    base=Path(os.environ['LOCALAPPDATA'])
+    return base/'POV-Studio' if (base/'POV-Studio').is_dir() else base/'VALCUT'
 
 def user_config():
     home=data_root()
@@ -19,7 +22,7 @@ def user_config():
 def checkpoint():
     marker=os.environ.get('POV_STUDIO_CANCEL')
     if marker and Path(marker).exists():
-        raise InterruptedError('操作已停止，已完成的本地缓存仍然保留')
+        raise InterruptedError(tr('操作已停止，已完成的本地缓存仍然保留'))
 
 def read(path):
     return Path(path).read_text(encoding='utf-8-sig')
@@ -39,7 +42,7 @@ def tool(name):
         return str(found[-1])
     if shutil.which(name):
         return name
-    raise RuntimeError(f'找不到 {name}，请运行 install.ps1')
+    raise RuntimeError(tr('找不到 {}，请重新安装瓦片', name))
 
 def run(name, *args):
     cmd=[tool(name), '-v','error','-nostdin' if name=='ffmpeg' else '-hide_banner',*map(str,args)]
@@ -61,14 +64,14 @@ def run(name, *args):
     else:
         p=subprocess.run(cmd,capture_output=True)
     if p.returncode:
-        raise RuntimeError(name+' 失败 '+p.stderr.decode('utf8','replace')[-1600:])
+        raise RuntimeError(name+tr(' 失败 ')+p.stderr.decode('utf8','replace')[-1600:])
     return p.stdout
 
 def probe(path):
     meta=json.loads(run('ffprobe','-show_streams','-show_format','-of','json',path))
     video=next((s for s in meta['streams'] if s['codec_type']=='video' and not s['disposition'].get('attached_pic')),None)
     if video is None:
-        raise ValueError(f'无视频流 {path}')
+        raise ValueError(tr('无视频流 {}', path))
     audio=[s for s in meta['streams'] if s['codec_type']=='audio']
     return dict(duration=float(video.get('duration') or meta['format']['duration']), width=video['width'],
                 height=video['height'], fps=video['avg_frame_rate'], codec=video['codec_name'],
@@ -83,7 +86,7 @@ def inputs(src):
     paths=sorted(src.iterdir(),key=lambda p:p.name.lower()) if src.is_dir() else [src]
     files=[f for f in paths if f.is_file() and f.suffix.lower() in ['.mp4','.webm']]
     if not files:
-        raise ValueError(f'没有 MP4/WebM 文件 {src}')
+        raise ValueError(tr('没有 MP4/WebM 文件 {}', src))
     return files
 
 def active_crop(path,meta):
@@ -126,7 +129,7 @@ def previous_scans(work,paths,fps):
 
 def _prepare_one(i,path,count,folder,fps,prior):
     checkpoint()
-    print(f'生成分析代理   {i+1}/{count}   {path.name}',flush=True)
+    print(tr('生成分析代理   {}/{}   {}', i + 1, count, path.name),flush=True)
     t=time.perf_counter()
     key=fingerprint(path)
     proxy=folder/f'{key}-{fps}.mp4'
@@ -169,16 +172,16 @@ def _prepare_one(i,path,count,folder,fps,prior):
                     run('ffmpeg','-y','-i',path,'-an','-vf',filters,'-c:v','libx264',
                         '-preset','veryfast','-crf','18','-g',2*fps,tmp)
                 if abs(probe(tmp)['duration']-meta['duration'])>max(1,2/fps):
-                    raise RuntimeError(f'代理时长异常 {path.name}')
+                    raise RuntimeError(tr('代理时长异常 {}', path.name))
                 tmp.replace(proxy)
                 break
             except RuntimeError as err:
                 if mode=='cpu':
                     raise
-                print('代理改用 CPU',err,flush=True)
+                print(tr('代理改用 CPU'),err,flush=True)
     rec=dict(source=str(path),key=key,proxy=proxy.name,rate=fps,**meta,
              seconds=round(time.perf_counter()-t,3),mode='cached' if cached else mode)
-    print(f"代理完成   {path.name}   {rec['mode']}   {rec['seconds']} 秒",flush=True)
+    print(tr('代理完成   {}   {}   {} 秒', path.name, rec['mode'], rec['seconds']),flush=True)
     return rec,time.perf_counter()
 
 
@@ -198,7 +201,7 @@ class ProxyBatch:
         return len(self.paths)
 
     def ordered(self,data):
-        if len(self.records)!=len(data) or len(data)!=len(self):raise RuntimeError('部分文件未完成识别')
+        if len(self.records)!=len(data) or len(data)!=len(self):raise RuntimeError(tr('部分文件未完成识别'))
         keyed={r['source']:(r,d) for r,d in zip(self.records,data)}
         result=[keyed[str(path)] for path in self.paths]
         return [r for r,_ in result],[d for _,d in result]

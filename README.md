@@ -1,16 +1,22 @@
-# POV Studio
+# 瓦片 · VALCUT
+
+**你负责乱杀，剩下的交给瓦片。**
+
+简体中文 · [English](README.en.md) · [下载 Windows 安装包](https://github.com/Eason-LYU/valcut/releases/latest)
+
+安装时可选简体中文或英语。应用首次启动跟随 Windows 的显示语言，点击顶部 **EN / 中文** 随时切换，自动记住选择。语言只改变界面和提示，保留原始玩家名、证据和已选片段。
 
 Windows x64 本地无畏契约击杀集锦工具。导入 MP4 或 WebM，自动识别视角、击杀者和回合，审核后从原始录像导出两种集锦。无需手动标记时间码。
 
 ## 安装与使用
 
-1. 在仓库 Releases 下载 **POV-Studio-1.0.0-Windows-x64-Setup.exe**。双击安装后从桌面或开始菜单启动。源码 ZIP 供开发者使用。
+1. 在仓库 Releases 下载 **VALCUT-1.1.0-Windows-x64-Setup.exe**。双击安装后从桌面或开始菜单启动。源码 ZIP 供开发者使用。
 2. 拖入录像或文件夹。回放优先读取左下角视角名，游戏实录识别本人金边。实录识别不到时，选择「游戏实录」并输入固定视角名。目录扫描仅处理本层，同目录中有原片时默认跳过同名逐个、逐杀和多杀示范片。
 3. 「多杀」只保留同一文件、同一视角、同一回合至少三杀，五杀标记 ACE。无可靠比分的候选仅进「逐杀」。选「双版本」可用一次勾选输出两条视频。
 4. 用空格播放，数字键跳到对应击杀，A 保留，X 排除，上下键切换。在左侧勾选或点「选择完整片段并去重」，再点击「确认并导出」。草稿会自动保存，不等于批准。
 5. 默认使用原声 1080p60，长间隔会切掉等待。需要保留第一杀至最后一杀之间的全部画面时选「首末杀连续」。支持横屏、竖屏、赛事回顾和三种画质档。导出使用原片视频及第一条音轨，音频转 AAC 立体声。优先使用 NVENC，不可用时可通过 CPU 编码。高级配置可设 encoder 为 cpu。
 
-建议 Windows 10 或 11 x64，需 .NET Framework 4.8 和 Microsoft Visual C++ x64 运行库。若启动识别时提示缺少 MSVCP140.dll，请安装 [微软 x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。不必另装 Python、FFmpeg、Ollama 或 AI 应用。原片预览依赖 Windows 可用解码器。对局 UI、回放遮挡、重名、残缺片段等会影响识别，导出前请核对证据。
+当前安装包未签名，可用 Get-FileHash 核对发布页提供的 SHA-256。建议 Windows 10 或 11 x64，需 .NET Framework 4.8 和 Microsoft Visual C++ x64 运行库。若启动识别时提示缺少 MSVCP140.dll，请安装 [微软 x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。不必另装 Python、FFmpeg、Ollama 或 AI 应用。原片预览依赖 Windows 可用解码器。对局 UI、回放遮挡、重名、残缺片段等会影响识别，导出前请核对证据。
 
 ## 模型管理
 
@@ -22,20 +28,20 @@ Windows x64 本地无畏契约击杀集锦工具。导入 MP4 或 WebM，自动�
 
 ## 文件与隐私
 
-安装版数据在 %LOCALAPPDATA%\POV-Studio 下，projects 存放项目、缩略图、代理、候选 JSON 和 CSV、离线审核页以及可重编辑时间轴。用「打开项目」选择 candidates.json。默认模型目录为 models，配置保存在 config.json。停止扫描后重新导入同一来源可恢复已完成的缓存。卸载和更新保留这些用户数据，需彻底清除时请先备份项目，再自行处理用户数据目录和自选模型目录。
+安装版数据在 %LOCALAPPDATA%\VALCUT 下（升级用户沿用已有的 %LOCALAPPDATA%\POV-Studio），projects 存放项目、缩略图、代理、候选 JSON 和 CSV、离线审核页以及可重编辑时间轴。用「打开项目」选择 candidates.json。默认模型目录为 models，配置保存在 config.json。停止扫描后重新导入同一来源可恢复已完成的缓存。卸载和更新保留这些用户数据，需彻底清除时请先备份项目，再自行处理用户数据目录和自选模型目录。
 
 默认本地运行，不自动上传或发布。可选的 Flash 模式需要主动选择并确认，向 Google 的 Gemini 接口发送所选候选的少量局部截图和上下文帧，画面可能包含游戏昵称。不会向模型下载站发送素材。无 API 密钥也可以正常剪辑。
 
 ## 命令行
 
-在安装目录打开 PowerShell。下列命令分步执行，示例 ID 请换成候选表内的真实编号。
+在安装目录打开 PowerShell。可设置 $env:VALCUT_LANG="zh" 或 "en" 临时切换输出语言。下列命令分步执行，示例 ID 请换成候选表内的真实编号。
 
 ~~~powershell
 .\run.cmd doctor
 .\run.cmd --work D:\Review scan D:\Recordings
 .\run.cmd --work D:\Review verify --local qwen --ids K123456
 .\run.cmd --work D:\Review approve --ids K123456 --mode multi --style clean --quality standard --cut smart
-.\run.cmd --work D:\Review render D:\Exports\POV.mp4
+.\run.cmd --work D:\Review render D:\Exports\VALCUT.mp4
 ~~~
 
 可选 every 或 multi，clean、vertical 或 recap，compact、standard 或 high，smart 或 continuous。扫描支持 --workers 1、2、3。复核可加 --local gemma、--focus 或 --force。批准后可编辑 timeline.json 再执行 render，不能截掉已保留组的击杀。再次在桌面版导出会按照当前选择重建时间轴。

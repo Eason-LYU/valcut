@@ -1,3 +1,4 @@
+from localize import tr
 import argparse,sys,time,subprocess
 from media import ROOT,Path,ProxyBatch,previous_scans,load,save,probe,tool,inputs
 from detect import Reader,detect_all
@@ -8,26 +9,26 @@ from backends import local_config,model_files
 from media import data_root,user_config
 
 def main():
-    p=argparse.ArgumentParser(description='本地 POV 多杀集锦')
+    p=argparse.ArgumentParser(description=tr('瓦片 VALCUT · 本地无畏契约集锦'))
     p.add_argument('--config',type=Path,default=user_config())
     p.add_argument('--work',type=Path,default=data_root()/'review')
     commands=p.add_subparsers(dest='command',required=True)
     commands.add_parser('doctor')
-    scan=commands.add_parser('scan',help='生成代理和候选，不自动批准')
+    scan=commands.add_parser('scan',help=tr('生成代理和候选，不自动批准'))
     scan.add_argument('source',type=Path)
-    scan.add_argument('--player',help='仅在没有回放视角名且整段为同一玩家时填写')
+    scan.add_argument('--player',help=tr('仅在没有回放视角名且整段为同一玩家时填写'))
     scan.add_argument('--refresh',action='store_true')
-    scan.add_argument('--workers',type=int,choices=[1,2,3],help='并行制作分析代理的进程上限')
+    scan.add_argument('--workers',type=int,choices=[1,2,3],help=tr('并行制作分析代理的进程上限'))
     scan.add_argument('--input-mode',choices=['auto','replay','live'],default='auto')
     scan.add_argument('--include-edits',action='store_true')
-    verify_p=commands.add_parser('verify',help='仅复核候选，模型必须已安装在本机')
+    verify_p=commands.add_parser('verify',help=tr('仅复核候选，模型必须已安装在本机'))
     verify_p.add_argument('--ids',nargs='+')
     backend=verify_p.add_mutually_exclusive_group()
-    backend.add_argument('--flash',action='store_true',help='仅把指定候选的证据图及帧交给 Gemini Flash')
-    backend.add_argument('--local',choices=['qwen','gemma'],help='指定本地模型')
-    verify_p.add_argument('--force',action='store_true',help='忽略复核缓存')
-    verify_p.add_argument('--focus',action='store_true',help='仅复核低置信度、警示、相邻击杀及 ACE')
-    app=commands.add_parser('approve',help='明确批准，未列出的片段全部排除')
+    backend.add_argument('--flash',action='store_true',help=tr('仅把指定候选的证据图及帧交给 Gemini Flash'))
+    backend.add_argument('--local',choices=['qwen','gemma'],help=tr('指定本地模型'))
+    verify_p.add_argument('--force',action='store_true',help=tr('忽略复核缓存'))
+    verify_p.add_argument('--focus',action='store_true',help=tr('仅复核低置信度、警示、相邻击杀及 ACE'))
+    app=commands.add_parser('approve',help=tr('明确批准，未列出的片段全部排除'))
     choose=app.add_mutually_exclusive_group(required=True)
     choose.add_argument('--selection',type=Path)
     choose.add_argument('--ids',nargs='+')
@@ -43,26 +44,26 @@ def main():
         try:
             subprocess.run(['nvidia-smi','--query-gpu=name,memory.total,memory.free','--format=csv'],check=True)
         except (OSError,subprocess.CalledProcessError):
-            print('未检测到可用的 NVIDIA 驱动，使用 CPU 编码。')
+            print(tr('未检测到可用的 NVIDIA 驱动，使用 CPU 编码。'))
         for name in ['ffmpeg','ffprobe']:
             print(tool(name))
         Reader()
-        print('PP-OCRv5 CPU 可用，本地复核配置',cfg['model']['name'],'（未加载）')
+        print(tr('PP-OCRv5 CPU 可用，本地复核配置'),cfg['model']['name'],tr('（未加载）'))
         for kind in ['qwen','gemma']:
             m=local_config(cfg['model'],kind)
-            print(m['name'],'已安装' if all(p.is_file() for p in model_files(m['backend'])) else '未安装')
+            print(m['name'],tr('已安装') if all(p.is_file() for p in model_files(m['backend'])) else tr('未安装'))
     elif args.command=='scan':
         cfg['input_mode']=args.input_mode
         if args.player:cfg['fixed_player']=args.player.strip()
         start=time.perf_counter()
-        if not 2<=cfg['fps']<=12:raise ValueError('代理帧率应在 2 到 12 之间')
+        if not 2<=cfg['fps']<=12:raise ValueError(tr('代理帧率应在 2 到 12 之间'))
         paths=inputs(args.source)
-        if work in [p.parent for p in paths]:raise ValueError('工作目录请与原片目录分开')
+        if work in [p.parent for p in paths]:raise ValueError(tr('工作目录请与原片目录分开'))
         if (work/'approved.json').exists():
-            raise ValueError('已有审核记录，请用 --work 指定新目录，以保护时间轴')
+            raise ValueError(tr('已有审核记录，请用 --work 指定新目录，以保护时间轴'))
         if not args.include_edits and args.source.is_dir():
             originals={p.stem for p in paths}
-            paths=[p for p in paths if not any(p.stem.endswith(k) and p.stem[:-len(k)] in originals for k in ['逐个','逐杀','多杀'])]
+            paths=[p for p in paths if not any(p.stem.endswith(k) and p.stem[:-len(k)] in originals for k in ['逐个','逐杀','多杀','-every','-multi'])]
         prior={} if args.refresh else previous_scans(work,paths,cfg['fps'])
         batch=ProxyBatch(paths,work,cfg['fps'],args.workers or cfg.get('proxy_workers',2),prior)
         data=detect_all(batch,work,cfg,args.refresh)
@@ -97,7 +98,7 @@ def main():
         if sel and not args.mode and sel.get('mode') in ('multi','every'):cfg['mode']=sel['mode']
         approve(work,cfg,sel['ids'] if sel is not None else args.ids,args.style or cfg['style'],
                 sel['revision'] if sel is not None else None)
-        print('已更新审核结果和时间轴',work/'timeline.json')
+        print(tr('已更新审核结果和时间轴'),work/'timeline.json')
     elif args.command=='render':
         render(work,args.output.resolve(),cfg)
 
@@ -105,5 +106,5 @@ if __name__=='__main__':
     try:
         main()
     except (ValueError,RuntimeError,KeyError,IndexError,OSError,subprocess.SubprocessError) as e:
-        print('错误',e,file=sys.stderr)
+        print(tr('错误'),e,file=sys.stderr)
         sys.exit(2)

@@ -1,4 +1,6 @@
-# 构建与发布
+# 构建与发布 · Building VALCUT
+
+[English instructions](#english)
 
 安装包使用 NSIS，安装到当前 Windows 账户，包含桌面快捷方式、开始菜单入口和卸载器。安装目录与用户数据分开。目录中没有大模型权重。请勿将本地开发目录、录像或模型一起推送到 Git。
 
@@ -9,12 +11,12 @@
 本仓库只存应用源码和依赖文件清单。准备依赖有两种方法。
 
 - 下载同版本 Release 的安装程序，将其安装到本地。将该安装目录用作 --assets。构建脚本只取 dependencies.sha256 中列出的 runtime、tools、models 文件并逐一核验，不会读取用户数据目录。
-- 如发布页同时提供 POV-Studio-runtime-1.0.0.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
+- 如发布页同时提供 VALCUT-runtime-1.1.0.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
 
 在克隆的源码根目录执行以下命令，按需替换路径。
 
 ~~~powershell
-$assets = Join-Path $env:LOCALAPPDATA 'Programs\POV Studio'
+$assets = Join-Path $env:LOCALAPPDATA 'Programs\VALCUT'
 .\build-studio.ps1
 python .\build-installer.py --assets $assets --compiler 'C:\Tools\nsis\Bin\makensis.exe'
 ~~~
@@ -26,9 +28,9 @@ python .\build-installer.py --assets $assets --compiler 'C:\Tools\nsis\Bin\maken
 ~~~powershell
 $env:POV_STUDIO_HOME = Join-Path $PWD 'build\test-user'
 .\build\app\runtime\python.exe -B -X utf8 .\build\app\highlights.py doctor
-Copy-Item test_toolkit.py,test_download.py,smoke.py -Destination build\app
+Copy-Item test_toolkit.py,test_download.py,test_i18n.py,smoke.py -Destination build\app
 Push-Location build\app
-.\runtime\python.exe -B -X utf8 -m unittest test_toolkit test_download
+.\runtime\python.exe -B -X utf8 -m unittest test_toolkit test_download test_i18n
 .\runtime\python.exe -B -X utf8 smoke.py
 Pop-Location
 ~~~
@@ -37,7 +39,7 @@ Pop-Location
 
 ~~~powershell
 $dest = Join-Path $PWD 'build\test-install'
-Start-Process .\dist\POV-Studio-1.0.0-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
+Start-Process .\dist\VALCUT-1.1.0-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
 & "$dest\run.cmd" doctor
 ~~~
 
@@ -45,6 +47,20 @@ Start-Process .\dist\POV-Studio-1.0.0-Windows-x64-Setup.exe -ArgumentList "/S /I
 
 ## 发布
 
-把源码仓库推送到选定的远端后，在 Releases 新建 v1.0.0，附上安装包及其 SHA-256 文件。开发依赖 ZIP 可作为单独的可选附件。普通用户只需要 Setup.exe。不要把含 8B 或 12B 权重的旧版便携包当成安装程序发布。
+把源码仓库推送到选定的远端后，在 Releases 新建 v1.1.0，附上安装包及其 SHA-256 文件。开发依赖 ZIP 可作为单独的可选附件。普通用户只需要 Setup.exe。不要把含 8B 或 12B 权重的旧版便携包当成安装程序发布。
 
 当前安装程序未使用代码签名证书。公开分发前请检查第三方声明、许可证、对应源码分发安排、签名和项目本身的授权方式。没有收到项目所有者的开源许可选择，本仓库未自行指定开源许可证。
+
+## English
+
+Build on Windows x64 with Python 3.12, .NET Framework 4.8, PowerShell and NSIS 3 with English and Simplified Chinese language files. Install the matching [release](https://github.com/Eason-LYU/valcut/releases/tag/v1.1.0) and use its installation directory as the assets folder. The installer builder reads only the files in dependencies.sha256 and checks each digest. Models for optional review, user settings and projects are excluded.
+
+~~~powershell
+$assets = Join-Path $env:LOCALAPPDATA 'Programs\VALCUT'
+.\build-studio.ps1
+python .\build-installer.py --assets $assets --compiler 'C:\Tools\nsis\Bin\makensis.exe'
+~~~
+
+Omit --compiler to stage build\app without creating the installer in dist. Run the test commands in the section above against the staged app, with VALCUT_LANG set to en and zh in turn. The /S /ISOLATED installation test uses an empty folder and skips registry and shortcut changes. Use an isolated test home with POV_STUDIO_HOME. Close any running instance before upgrading.
+
+For a release, distribute the unsigned Setup.exe and its SHA-256 digest with the matching tag. Do not package an existing user profile or downloaded GGUF files. See [third-party notices](THIRD-PARTY.md). No project-wide open-source license has been chosen.

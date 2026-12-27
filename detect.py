@@ -1,4 +1,5 @@
 """Replay HUD detector. Times are seconds on the original presentation clock."""
+from localize import tr
 import re,time
 from collections import Counter,deque
 from difflib import SequenceMatcher
@@ -204,7 +205,7 @@ def scan(rec,work,config,ocr):
     finally:
         cap.release()
     if not n or abs(n/rec['rate']-rec['duration'])>1.1:
-        raise ValueError('代理解码不完整，请重新生成 '+rec['source'])
+        raise ValueError(tr('代理解码不完整，请重新生成 ')+rec['source'])
     return dict(events=sorted(track.events,key=lambda e:e['time']),views=track.views,
                 banners=track.banners,seconds=round(time.perf_counter()-start,3))
 
@@ -220,7 +221,7 @@ def detect_all(records,work,config,refresh=False):
     results=[]
     for i,rec in enumerate(records):
         checkpoint()
-        print(f"识别视角与击杀栏   {i+1}/{len(records)}   {Path(rec['source']).name}",flush=True)
+        print(tr('识别视角与击杀栏   {}/{}   {}', i + 1, len(records), Path(rec['source']).name),flush=True)
         path=folder/(rec['key']+'.json')
         data=load(path) if path.exists() else {}
         if refresh or data.get('signature')!=signature:
@@ -228,6 +229,6 @@ def detect_all(records,work,config,refresh=False):
             data=scan(rec,work,config,reader)
             data.update(signature=signature)
             save(path,data)
-            print(f"识别完成   {i+1}/{len(records)}   用时 {data['seconds']} 秒",flush=True)
+            print(tr('识别完成   {}/{}   用时 {} 秒', i + 1, len(records), data['seconds']),flush=True)
         results.append(data)
     return results
