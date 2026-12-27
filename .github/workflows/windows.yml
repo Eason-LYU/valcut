@@ -1,0 +1,59 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify runtime and compiler
+        run: |
+          function Expand-VerifiedArchive($Url, $Filename, $Hash, $Destination) {
+            $path = Join-Path $env:RUNNER_TEMP $Filename
+            curl.exe --fail --location --silent --show-error --proto '=https' --retry 3 --output $path $Url
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $path).Hash -ne $Hash) {
+              throw "Download or SHA-256 check failed for $Filename"
+            }
+            7z.exe x -y "-o$Destination" $path
+            if ($LASTEXITCODE -ne 0) { throw "Extraction failed for $Filename" }
+          }
+          Expand-VerifiedArchive 'https://github.com/Eason-LYU/valcut/releases/download/v1.2.1/VALCUT-1.2.1-Windows-x64-Setup.exe' 'runtime-source.exe' '9112e972923147bc3af21bd4a2f92964fbe269051ee7c01f4f6882637c71c626' 'build/assets'
+          Expand-VerifiedArchive 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z' 'nsis.7z' '9877df902530f96357d13a7a31ae2b9df67f48b11ffc9a1700a7c961574ec5fa' 'build/nsis'
+      - name: Compile VALCUT, check dependencies and build unsigned installer
+        run: |
+          pwsh -NoProfile -File .\build-studio.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'VALCUT compilation failed' }
+          python -X utf8 build-installer.py --assets build/assets --compiler build/nsis/Bin/makensis.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
+      - name: Test both languages, synthetic media and isolated installation
+        run: .\test-build.ps1
+      - name: Upload unsigned test build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: VALCUT-unsigned-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          path: |
+            dist/VALCUT-*-Windows-x64-Setup.exe
+            dist/VALCUT-*-Windows-x64-Setup.exe.sha256
+            build/contents.txt
+            build/build-info.json

@@ -9,3 +9,11 @@
 - 安装程序使用 [NSIS](https://nsis.sourceforge.io/) 制作。
 
 The installer includes Python and its standard library, NumPy, OpenCV, ONNX Runtime, PP-OCRv5 Mobile via RapidOCR, the llama.cpp Vulkan engine and separate FFmpeg and ffprobe executables. The entries above link to the upstream projects, FFmpeg source and the license files distributed in runtime and tools. The optional Qwen and Gemma weights and vision projectors are downloaded separately from ModelScope and retain their own model terms. The installer is built with NSIS.
+
+## 发布核对 · Distribution checks
+
+- 本仓库根目录的 LICENSE 适用于 VALCUT 的原创代码。依赖清单 [dependencies.sha256](dependencies.sha256) 记录随包运行时文件的哈希。请保留上游许可与声明，勿将第三方程序重新签为 VALCUT。
+- FFmpeg 套件的构建信息、外部库版本和来源记录在 tools/ffmpeg-9.1-essentials_build/README.txt。OpenCV 还包含独立的视频解码 DLL，详见 runtime/cv2/LICENSE-3RD-PARTY.txt。发布者需核验实际二进制、构建脚本、所用库及对应源代码的可获得性。上游链接和校验值不能单独证明符合所有分发条件。
+- Python 与 NumPy 附带 Microsoft Visual C++ 运行库，包括 vcruntime140、vcruntime140_1 和 msvcp140。核查 [Microsoft 运行库分发条件](https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files)及签名服务对系统库的处理后再申请开源签名。
+
+The root LICENSE covers original VALCUT code. Preserve upstream notices and signatures for the runtime files pinned in dependencies.sha256. Check the exact corresponding source, build scripts and libraries for the FFmpeg executables and the separate OpenCV video DLL before distribution. The FFmpeg build README and OpenCV third-party notices identify the upstream components. Hashes and source links alone do not establish compliance. Check eligibility for distributing the Microsoft runtime DLLs shipped by Python and NumPy and confirm how the chosen signing provider treats system libraries.

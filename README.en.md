@@ -4,11 +4,13 @@
 
 [简体中文](README.md) · English · [Download for Windows](https://github.com/Eason-LYU/valcut/releases/latest)
 
+[License](LICENSE) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [Code signing policy](CODE_SIGNING.md) · [Windows builds](https://github.com/Eason-LYU/valcut/actions/workflows/windows.yml)
+
 Turn VALORANT replays and live POV recordings into highlight reels on your PC. Review the evidence for each kill, pick clips and export from the original recordings. No manual timestamps required.
 
 ## Quick start
 
-1. Download **VALCUT-1.2.1-Windows-x64-Setup.exe** from Releases. The installer is unsigned. Check it against the published SHA-256 using Get-FileHash. Choose English or Simplified Chinese during setup. The app follows the Windows display language on first launch. Use **中文 / EN** in the top bar to switch and save your preference.
+1. Download the file ending in **Windows-x64-Setup.exe** from [Releases](https://github.com/Eason-LYU/valcut/releases/latest). The installer is unsigned. Check it against the published SHA-256 using Get-FileHash. Choose English or Simplified Chinese during setup. The app follows the Windows display language on first launch. Use **中文 / EN** in the top bar to switch and save your preference.
 2. Add one or more recordings or folders to the **Media bin**. Import stores paths and checkboxes only. Removing entries preserves your recordings. Folder scans use the top level only. Replays use the current POV label. Live footage uses the highlighted kill feed entry. If that is missing, choose **Live POV** and enter the exact kill feed name only for a single-player recording.
 3. Check the recordings to process and click **Detect kills** after choosing edit options. Only then does VALCUT create proxies and run OCR. Choose **Multi** for at least three kills by the same POV in one round of one file. Five kills get an ACE badge. **Every kill** includes singles, doubles and clips without a reliable score. **Both versions** creates two files from one selection.
 4. Eligible clips are preselected with duplicate checks. Inspect timestamps and evidence before confirming export. Play with Space, jump to a kill with 1–9 and move between clips with the arrow keys. Press A to keep or X to skip. **Select unique clips** selects eligible clips and removes suspected duplicates. Check names, rounds and cut points before confirming. A saved draft does not approve a render.
@@ -51,3 +53,7 @@ Run in PowerShell from the installation folder. Replace the sample ID with a rea
 Options include every or multi, clean / vertical / recap, compact / standard / high and smart / continuous. Use scan --sources-file files.json with a JSON array of absolute paths to scan selected recordings. Scanning supports --workers 1, 2 or 3. Review also supports --local gemma, --focus and --force. After approval, edit timeline.json before rendering. The validation step checks that every approved kill is covered. A desktop export rebuilds the timeline from the current selection.
 
 See [build instructions](BUILD.md#english) and [third-party notices](THIRD-PARTY.md). VALCUT is an independent tool unaffiliated with Riot Games.
+
+## License
+
+Copyright VALCUT contributors. Unless otherwise noted, original VALCUT code and build scripts in this repository are licensed under the [GNU GPL version 3 only](LICENSE) (SPDX GPL-3.0-only), without warranty. Preserve license notices and provide corresponding source as required when distributing modified builds. [Third-party components and optional models](THIRD-PARTY.md) retain their respective terms. This license does not cover user recordings or exported videos. VALCUT is an independent project unaffiliated with Riot Games.

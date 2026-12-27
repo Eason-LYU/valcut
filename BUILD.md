@@ -10,8 +10,8 @@
 
 本仓库只存应用源码和依赖文件清单。准备依赖有两种方法。
 
-- 下载同版本 Release 的安装程序，将其安装到本地。将该安装目录用作 --assets。构建脚本只取 dependencies.sha256 中列出的 runtime、tools、models 文件并逐一核验，不会读取用户数据目录。
-- 如发布页同时提供 VALCUT-runtime-1.2.1.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
+- 下载使用相同依赖清单的 Release 的安装程序，将其安装到本地。将该安装目录用作 --assets。构建脚本只取 dependencies.sha256 中列出的 runtime、tools、models 文件并逐一核验，不会读取用户数据目录。
+- 如发布页同时提供 VALCUT-runtime-1.2.2.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
 
 在克隆的源码根目录执行以下命令，按需替换路径。
 
@@ -39,7 +39,7 @@ Pop-Location
 
 ~~~powershell
 $dest = Join-Path $PWD 'build\test-install'
-Start-Process .\dist\VALCUT-1.2.1-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
+Start-Process .\dist\VALCUT-1.2.2-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
 & "$dest\run.cmd" doctor
 ~~~
 
@@ -61,9 +61,9 @@ $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
 ## 发布
 
-把源码仓库推送到选定的远端后，在 Releases 新建 v1.2.1，附上安装包及其 SHA-256 文件。开发依赖 ZIP 可作为单独的可选附件。普通用户只需要 Setup.exe。不要把含 8B 或 12B 权重的旧版便携包当成安装程序发布。
+[Windows 构建](.github/workflows/windows.yml)在推送 main、提交拉取请求、推送版本标签或手动触发时运行。工作流用固定 SHA-256 核对 v1.2.1 安装包和 NSIS，再提取依赖。只复用清单中的第三方运行时和检测资源。VALCUT.exe 和 Setup.exe 均由本次提交重新构建。更新依赖时需同时更新来源、校验值和第三方声明。
 
-当前安装程序未使用代码签名证书。公开分发前请检查第三方声明、许可证、对应源码分发安排、签名和项目本身的授权方式。没有收到项目所有者的开源许可选择，本仓库未自行指定开源许可证。
+测试通过后下载未签名的构建产物。发布前人工核对提交、源码、依赖和校验值，审核对应源码的分发安排。签名政策见 [Code signing policy](CODE_SIGNING.md)。只有完成签名或明确标注未签名状态后才能计算最终校验值。请先上传到草稿，核对附件后再公开。不要替换已发布版本的安装包。
 
 ## English
 
@@ -77,4 +77,6 @@ python .\build-installer.py --assets $assets --compiler 'C:\Tools\nsis\Bin\maken
 
 Omit --compiler to stage build\app without creating the installer in dist. Run the test commands in the section above against the staged app, with VALCUT_LANG set to en and zh in turn. The /S /ISOLATED installation test uses an empty folder and skips registry and shortcut changes. Use an isolated test home with POV_STUDIO_HOME. Close any running instance before upgrading.
 
-For a release, distribute the unsigned Setup.exe and its SHA-256 digest with the matching tag. Do not package an existing user profile or downloaded GGUF files. See [third-party notices](THIRD-PARTY.md). No project-wide open-source license has been chosen.
+[Windows CI](.github/workflows/windows.yml) checks the pinned v1.2.1 runtime source and NSIS downloads, then checks the individual runtime files against dependencies.sha256. It compiles the application and installer from the checked-out revision and runs both language suites. Downloaded CI artifacts are unsigned test builds. The workflow cannot publish releases.
+
+Before release, review the exact commit, matching source distribution and [third-party notices](THIRD-PARTY.md). Follow the [code signing policy](CODE_SIGNING.md). Compute final hashes after signing or label the release as unsigned. Verify the draft assets before publishing. Never replace an installer under a published version.
