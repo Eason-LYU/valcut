@@ -21,7 +21,7 @@
    <Button Name="add" Content="添加模板" DockPanel.Dock="Right" Margin="8,0,0,0"/>
    <Button Name="shuffle" Content="重组未锁定项" DockPanel.Dock="Right" Background="#3D3759"/>
    <TextBlock Text="自由组合" FontWeight="Bold" FontSize="24"/>
-   <TextBlock Text="VALCUT   /   1.72" Margin="16,0" VerticalAlignment="Center" Foreground="#91AAB9"/>
+   <TextBlock Name="appVersion" Margin="16,0" VerticalAlignment="Center" Foreground="#91AAB9"/>
   </DockPanel>
   <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
    <Button Name="apply" Content="采用到时间轴" DockPanel.Dock="Right" Background="#62E4BD" Foreground="#102923" FontWeight="Bold" Padding="19,10"/>

@@ -545,6 +545,13 @@ partial class Studio {
   File.WriteAllText(dest+".txt",Text("picked").Text+"  "+Text("heading").Text);
  }
  [STAThread] static int Main(string[] args){
+  if(args.Length==1&&args[0]=="--check-versions"){
+   try{
+    var app=new Application();
+    Lang.CheckVersions(AppDomain.CurrentDomain.BaseDirectory);
+    return 0;
+   }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+  }
   testMode=args.Length==2&&args[0]=="--selftest";
   try{
    var app=new Application();var ui=new Studio();

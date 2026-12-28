@@ -200,7 +200,7 @@ partial class Studio {
     available=null;
     notes.Text="";
     state.Text=Lang.T("正在检查 GitHub 正式版…");
-    available=await Task.Run(()=>StableRelease.Check(typeof(Studio).Assembly.GetName().Version,token));
+    available=await Task.Run(()=>StableRelease.Check(AppVersion.Current,token));
     token.ThrowIfCancellationRequested();
     state.Text=(available.Newer?Lang.T("发现新版本  "):Lang.T("已是最新或更高版本。GitHub 正式版  "))+"v"+available.VersionText+
      (available.Newer?"  ·  "+(available.Bytes/1048576.0).ToString("0.0")+" MB":"");

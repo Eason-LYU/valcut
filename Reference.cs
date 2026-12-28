@@ -43,7 +43,6 @@ partial class Studio {
   Window dialog;
   using(var input=File.OpenRead(Path.Combine(root,"Reference.xaml")))dialog=(Window)XamlReader.Load(input);
   dialog.Owner=owner;dialog.MaxHeight=SystemParameters.WorkArea.Height;Lang.Bind(dialog)();
-  dialog.Title="VALCUT   ·   "+Lang.T("参考风格");
   Func<string,Button> button=id=>(Button)dialog.FindName(id);
   Func<string,TextBlock> label=id=>(TextBlock)dialog.FindName(id);
   var folder=Path.Combine(home,"styles");

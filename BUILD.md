@@ -4,7 +4,7 @@
 
 安装包使用 NSIS，安装到当前 Windows 账户，包含桌面快捷方式、开始菜单入口和卸载器。安装目录与用户数据分开。目录中没有大模型权重。请勿将本地开发目录、录像或模型一起推送到 Git。
 
-发布版本为 1.8.0，Windows 产品版本为 1.8.0.0。自动更新和 Git 标签使用 v1.8.0。
+每次发布只修改 `Version.cs` 的 `AppVersion.Number`（主版本.次版本.修订号）。重新执行编译和打包，Git 标签使用 v 加该版本。安装验收会在中英文下加载六个窗口并校验版本显示，同时比对程序、安装包、安装标记和标签。
 
 ## 在 Windows x64 上重新构建
 
@@ -13,7 +13,7 @@
 本仓库只存应用源码和依赖文件清单。准备依赖有两种方法。
 
 - 下载使用相同依赖清单的 Release 的安装程序，将其安装到本地。将该安装目录用作 --assets。构建脚本只取 dependencies.sha256 中列出的 runtime、tools、models 文件并逐一核验，不会读取用户数据目录。
-- 如发布页同时提供 VALCUT-runtime-1.8.0.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
+- 如发布页同时提供 VALCUT-runtime-<版本>.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
 
 在克隆的源码根目录执行以下命令，按需替换路径。
 
@@ -41,7 +41,8 @@ Pop-Location
 
 ~~~powershell
 $dest = Join-Path $PWD 'build\test-install'
-Start-Process .\dist\VALCUT-1.8.0-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
+$version = (Get-Content build\app\installed.flag -Raw).Trim().Split(" ")[1]
+Start-Process ".\dist\VALCUT-$version-Windows-x64-Setup.exe" -ArgumentList "/S /ISOLATED /D=$dest" -Wait
 & "$dest\run.cmd" doctor
 ~~~
 
@@ -68,6 +69,8 @@ $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 测试通过后下载未签名的构建产物。发布前人工核对提交、源码、依赖和校验值，审核对应源码的分发安排。签名政策见 [Code signing policy](CODE_SIGNING.md)。只有完成签名或明确标注未签名状态后才能计算最终校验值。请先上传到草稿，核对附件后再公开。不要替换已发布版本的安装包。
 
 ## English
+
+Change only `AppVersion.Number` in `Version.cs` for a release. Recompile and package, then use the same number prefixed with v for the Git tag. The installation test checks all six window titles in both languages, version badges, executable and installer metadata, the install marker and the tag.
 
 Build on Windows x64 with Python 3.12, .NET Framework 4.8, PowerShell and NSIS 3 with English and Simplified Chinese language files. Install a [release](https://github.com/Eason-LYU/valcut/releases) with matching dependencies and use its installation directory as the assets folder. The installer builder reads only the files in dependencies.sha256 and checks each digest. Models for optional review, user settings and projects are excluded.
 

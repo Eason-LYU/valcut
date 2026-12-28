@@ -30,7 +30,7 @@ Title="VALCUT   ·   无畏契约集锦" Width="1270" Height="850" MinWidth="101
  </StackPanel>
  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
  <Path Fill="#64E1BC" Data="M0,1 L11,1 L20,16 L14,26 Z M17,1 L32,1 L23,16 Z" VerticalAlignment="Center"/>
- <TextBlock Foreground="White" FontFamily="Segoe UI" FontWeight="Bold" FontSize="24" Text="VALCUT  1.8" Margin="12,0,20,0" VerticalAlignment="Center"/>
+ <TextBlock Foreground="White" FontFamily="Segoe UI" FontWeight="Bold" FontSize="24" Name="appVersion" Margin="12,0,20,0" VerticalAlignment="Center"/>
    <Button Name="reference" Content="参考风格" Background="#393452" Foreground="#E2D6FF" Padding="12,7" Margin="0,0,8,0"/>
 <Button Name="montage" Content="剪辑工作台" Background="#234452" Foreground="#83EBD1" Padding="13,7" ToolTip="从素材箱识别，或使用审核中勾选的回合"/>
  </StackPanel>

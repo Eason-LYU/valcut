@@ -1,6 +1,6 @@
 # Code signing policy
 
-**当前状态**　截至 v1.8.0，GitHub 安装包和 VALCUT.exe 未签名。尚未获得 SignPath Foundation 批准。校验值用于比对文件，无法证明发布者身份。
+**当前状态**　GitHub 安装包和 VALCUT.exe 未签名。尚未获得 SignPath Foundation 批准。校验值用于比对文件，无法证明发布者身份。
 
 ## 审核与发布
 
@@ -11,7 +11,7 @@
 
 ## English
 
-**Status**　Releases through v1.8.0 are unsigned. SignPath Foundation approval has not been granted. Checksums compare files and do not establish publisher identity.
+**Status**　Current builds are unsigned. SignPath Foundation approval has not been granted. Checksums compare files and do not establish publisher identity.
 
 [Eason-LYU](https://github.com/Eason-LYU) is the maintainer, committer, reviewer and release approver. Maintainers must use multi-factor authentication for repository and signing access. External changes require review. Inspect source, dependencies, workflow and installer changes before approving a release. Trace the build to its commit in [Windows CI](https://github.com/Eason-LYU/valcut/actions/workflows/windows.yml). CI generates unsigned test builds only.
 

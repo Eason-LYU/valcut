@@ -20,7 +20,7 @@
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
    <ComboBox Name="backend" Width="244" Height="32" DockPanel.Dock="Right" VerticalContentAlignment="Center"/>
    <TextBlock Text="AI 导演" FontSize="24" FontWeight="Bold"/>
-   <TextBlock Text="VALCUT   /   1.8" Foreground="#89ACBE" Margin="16,0" VerticalAlignment="Center"/>
+   <TextBlock Name="appVersion" Foreground="#89ACBE" Margin="16,0" VerticalAlignment="Center"/>
   </DockPanel>
   <StackPanel DockPanel.Dock="Bottom">
    <TextBlock Text="选择任一版本继续修改。对话留在本次工作台，采用后仍需重新预览并确认导出。" TextWrapping="Wrap" Foreground="#B4C9D4" Margin="0,9"/>

@@ -8,10 +8,6 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 
-[assembly:System.Reflection.AssemblyProduct("VALCUT")]
-[assembly:System.Reflection.AssemblyVersion("1.8.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("1.8.0.0")]
-
 static class Lang {
  static Dictionary<string,string> labels;
  static string settings;
@@ -69,12 +65,36 @@ static class Lang {
   }
   foreach(var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())Capture(child,actions);
  }
+ // Load the installed views without opening windows or reading a user project.
+ public static void CheckVersions(string root){
+  string number=typeof(Studio).Assembly.GetName().Version.ToString(3);
+  if(number!=AppVersion.Number)throw new InvalidDataException("Assembly version mismatch");
+  Init(root,root);
+  foreach(var name in new[]{"Studio","Models","Reference","Montage","Director","Mixer"}){
+   Window window;
+   using(var input=File.OpenRead(Path.Combine(root,name+".xaml")))
+    window=(Window)System.Windows.Markup.XamlReader.Load(input);
+   var translate=Bind(window);
+   foreach(var code in new[]{"zh","en"}){
+    Code=code;
+    translate();
+    var badge=window.FindName("appVersion") as TextBlock;
+    if(!window.Title.StartsWith("VALCUT "+number+" ") ||
+       (name!="Reference" && name!="Montage" && (badge==null || !badge.Text.StartsWith("VALCUT "+number))))
+     throw new InvalidDataException("Version mismatch in "+name+" ("+code+")");
+   }
+   window.Close();
+  }
+ }
  public static Action Bind(Window window){
   string title=window.Title;
   var actions=new List<Action>();
   Capture(window,actions);
   return ()=>{
-   window.Title=T(title);
+   string caption=T(title);
+   window.Title=AppVersion.Brand+"   ·   "+Regex.Replace(caption,@"^VALCUT\s*·\s*","");
+   var badge=window.FindName("appVersion") as TextBlock;
+   if(badge!=null)badge.Text=AppVersion.Brand+(window.FindName("prefsTabs")!=null?"    /    Windows x64":"");
    window.FontFamily=new System.Windows.Media.FontFamily(Code=="zh"?"Microsoft YaHei UI":"Segoe UI, Microsoft YaHei UI");
    foreach(var apply in actions)apply();
   };

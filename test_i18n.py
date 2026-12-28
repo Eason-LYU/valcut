@@ -14,6 +14,15 @@ from review import publish, revision
 
 
 class LanguageTests(unittest.TestCase):
+    def test_version_badges(self):
+        for view in ROOT.glob('*.xaml'):
+            markup=view.read_text(encoding='utf-8-sig')
+            self.assertNotRegex(markup,r'(?i)\bVALCUT[\s/·-]*v?\d+\.\d+')
+            if view.stem in ('Studio','Models','Director','Mixer'):
+                badges=[n for n in ElementTree.parse(view).iter() if n.get('Name')=='appVersion']
+                self.assertEqual(len(badges),1,view.name)
+                self.assertIsNone(badges[0].get('Text'))
+
     def test_xaml_labels(self):
         for name in ('Studio.xaml', 'Models.xaml', 'Montage.xaml', 'Reference.xaml', 'Mixer.xaml', 'Director.xaml'):
             for node in ElementTree.parse(ROOT / name).iter():

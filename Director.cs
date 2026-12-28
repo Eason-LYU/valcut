@@ -23,7 +23,6 @@ partial class Studio {
    Window d;
    using(var input=File.OpenRead(Path.Combine(studio.root,"Director.xaml")))d=(Window)XamlReader.Load(input);
    d.Owner=ui;Lang.Bind(d)();d.MaxHeight=SystemParameters.WorkArea.Height;
-   d.Title="VALCUT 1.8   ·   "+Lang.T("AI 导演");
    Func<string,Button> button=id=>(Button)d.FindName(id);
    Func<string,TextBlock> label=id=>(TextBlock)d.FindName(id);
    var history=(ListBox)d.FindName("versions");

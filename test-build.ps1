@@ -27,6 +27,10 @@ foreach ($name in $files) {
         throw "Installed file differs from stage: $name"
     }
 }
+$versionLog=Join-Path $testRoot 'versions.log'
+$check=Start-Process -FilePath "$dest\VALCUT.exe" -ArgumentList '--check-versions' -WindowStyle Hidden -Wait -PassThru -RedirectStandardError $versionLog
+if ($check.ExitCode -ne 0) { Get-Content $versionLog; throw 'Desktop version check failed' }
+Write-Output "Verified all six desktop windows in both languages for $version"
 Copy-Item -LiteralPath test_toolkit.py,test_download.py,test_i18n.py,test_sources.py,smoke.py -Destination $dest
 Push-Location $dest
 try {

@@ -14,7 +14,7 @@
   <Grid.RowDefinitions><RowDefinition Height="75"/><RowDefinition/><RowDefinition Height="66"/></Grid.RowDefinitions>
   <Border Background="#112633" Padding="24,14">
    <DockPanel VerticalAlignment="Center">
-    <TextBlock Name="version" DockPanel.Dock="Right" Foreground="#8DF0D4" VerticalAlignment="Center" FontSize="15"/>
+    <TextBlock Name="appVersion" DockPanel.Dock="Right" Foreground="#8DF0D4" VerticalAlignment="Center" FontSize="15"/>
     <TextBlock Text="设置" Foreground="White" FontSize="23" FontWeight="Bold"/>
    </DockPanel>
   </Border>

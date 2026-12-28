@@ -91,7 +91,6 @@ partial class Studio {
   Window dialog;
   using(var input=File.OpenRead(Path.Combine(root,"Mixer.xaml")))dialog=(Window)XamlReader.Load(input);
   dialog.Owner=owner;dialog.MaxHeight=SystemParameters.WorkArea.Height;Lang.Bind(dialog)();
-  dialog.Title="VALCUT 1.72   ·   "+Lang.T("自由组合");
   var folder=Path.Combine(home,"styles");Directory.CreateDirectory(folder);
   var cache=Path.Combine(home,"reference");Directory.CreateDirectory(cache);
   var extras=new List<string>();
