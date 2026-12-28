@@ -8,6 +8,18 @@
 
 Turn VALORANT replays and live POV recordings into highlight reels on your PC. Review the evidence for each kill, pick clips and export from the original recordings. No manual timestamps required.
 
+## 1.8 Conversational AI Director
+
+Open **Editor → AI Director**. Enter a short instruction and press **Ctrl + Enter**. Quick rules run offline without a model.
+
+1. Try “Slow motion on clip 2 kill 1”, then “Slower”. The same kill changes from 0.7× to 0.5×.
+2. Select the first proposal and enter “Swap clip 1 and clip 2” to branch from it. Try “Clip 2 dip transition” or “Music quieter” after choosing your own soundtrack.
+3. Preview any version and compare its duration, kill count and order. Apply your preferred version to the timeline. Undo and redo remain available. Preview again and confirm before final export.
+
+Clips are numbered from 1 in the selected version. Expand the checked candidates for replacements such as “Replace clip 2 with candidate 4”. Only unused checked candidates are eligible. The director respects locked elements, omitted kills and protected action. Use one explicit instruction at a time or separate instructions with commas. Local Qwen and Gemma can help with complex searches. Check their interpretation before applying.
+
+Version history lasts for the current editor session. Changing the timeline manually starts a new history on re-entry. Applied edits persist in the draft. For CLI follow-ups, copy `options` and `context` from `director.proposal.json` into `director.request.json` with a new `prompt`. Run `highlights.py --work <folder> director --preview` to render the request's options into `director.preview.mp4`.
+
 ## 1.72 Style mixer
 
 Open **Editor → Style mixer**. You can also start from **Style reference → Style mixer** in the main window. Use any of the eight built-in sources, add local 1.7 templates or reuse saved mixes.
@@ -44,7 +56,7 @@ Select rounds in the editor, optionally add your own track and click **Smart edi
 
 ## 1.5 AI Director
 
-Open **Editor → AI Director**. Choose Quick rules, local Qwen or local Gemma and generate a plan. Check the interpreted conditions, clip order, approximate duration and skips. **Apply to timeline** rebuilds cuts and can be undone. Replanning may restore previously omitted events within a round. Removed rounds stay out. Preview and confirm before exporting.
+Open **Editor → AI Director**. Choose Quick rules, local Qwen or local Gemma and generate a plan. Check the interpreted conditions, clip order, approximate duration and skips. **Apply to timeline** rebuilds cuts and can be undone. Replanning respects omitted kills and keeps trims when the cut mode and event selection match. Preview and confirm before exporting.
 
 - Try “About 60 seconds, headshots or 3 kills and up, fast pace, best ACE last.” OR includes complete qualifying rounds plus individual headshots. AND selects headshots inside qualifying rounds. Multi still requires at least three retained kills per round. Use All in review to include singles.
 - Try “Today's sniper kills, keep the aim.” Today uses local modification dates and only rounds in the current editor. This experimental filter samples up to five pre-kill frames for a scope, then checks a scoped frame and the feed with a local vision model. It aims for five seconds of lead-in. No-scopes, quick scopes and unreadable icons may be missed. Review the matches.

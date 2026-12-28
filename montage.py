@@ -189,7 +189,7 @@ def compose(rows, opts, cfg, hits, traces=None):
             right=min(right,s['reference_headroom'])
         anchor = events[-1]['time']
         now = cursor/fps
-        ranges=speed_windows(s,r,events,speed,traces or {})
+        ranges=speed_windows(s,r,events,speed,traces or {},opts.get('rates'))
         parts=mapping(s['start'],s['end'],ranges)
         base=now+offset(parts,anchor)
         if ranges:right=min(right,ranges[0][0]-.1)
@@ -213,7 +213,8 @@ def compose(rows, opts, cfg, hits, traces=None):
         a,b = segments[i-1:i+1]
         if min(a['out_room'], b['in_room']) < .18:
             continue
-        kind = opts['effect']
+        kind = (opts.get('joins') or {}).get(a['token'],opts['effect'])
+        if kind not in ('auto','blur','dip','cut','motion'):raise ValueError(tr('无效参数'))
         if kind == 'auto':
             kind = 'cut' if a['id']==b['id'] else ('dip' if i%3==0 else 'blur')
         a['fx_out'] = b['fx_in'] = kind
@@ -238,8 +239,8 @@ def load_traces(work,rows,opts):
     return traces
 
 
-def build(work, cfg):
-    opts = load(work/'montage.request.json')
+def build(work, cfg, opts=None):
+    if opts is None:opts = load(work/'montage.request.json')
     rows = load(work/'candidates.json')
     traces=load_traces(work,rows,opts)
     plan = compose(rows, opts, cfg, [],traces)
@@ -264,7 +265,7 @@ def build(work, cfg):
         plan.update(music_key=key,music_seconds=min(duration-cue,plan['duration']),
                     cue=cue,energy=energy,sections=sections(energy,patterns,cue),
                     accents=sum(t<plan['duration'] for t,_ in hits))
-    if opts['effect']=='motion':motion_edits(work,plan,rows)
+    if any(s['fx_out']=='motion' for s in plan['segments']):motion_edits(work,plan,rows)
     return plan
 
 

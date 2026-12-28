@@ -71,6 +71,7 @@ def main():
     ref.add_argument('--apply',action='store_true')
     ref.add_argument('--original',action='append',type=Path,default=[])
     director=commands.add_parser('director')
+    director.add_argument('--preview',action='store_true')
     director.add_argument('--backend',choices=['rules','qwen','gemma'],default='rules')
     mix=commands.add_parser('montage')
     action=mix.add_mutually_exclusive_group()
@@ -145,6 +146,9 @@ def main():
             return save(work/'montage.proposal.json',result)
         reference(work,args.video,args.original,args.template)
     elif args.command=='director':
+        if args.preview:
+            from conversation import preview
+            return preview(work,cfg)
         from director import direct
         direct(work,cfg,args.backend)
     elif args.command=='montage':

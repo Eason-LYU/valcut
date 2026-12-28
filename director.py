@@ -77,15 +77,15 @@ def rules(text, model=None):
     return clean(data)
 
 
-def ask(server, system, text, images=()):
+def ask(server, system, text, images=(), fields=None):
     parts=[dict(type='text',text=text)]
     for jpg in images:
         url='data:image/jpeg;base64,'+base64.b64encode(jpg).decode('ascii')
         parts.append(dict(type='image_url',image_url=dict(url=url)))
-    fields=({'weapon':'unknown','scope':False} if images else DEFAULT)
+    fields=fields or ({'weapon':'unknown','scope':False} if images else DEFAULT)
     props={k:{'type':{int:'integer',bool:'boolean',str:'string'}[type(v)]} for k,v in fields.items()}
     if images:props['weapon']['enum']=['operator','marshal','outlaw','other','unknown']
-    else:props['pace']['enum']=['keep','fast','continuous']
+    elif 'pace' in props:props['pace']['enum']=['keep','fast','continuous']
     schema=dict(type='object',properties=props,required=list(fields),additionalProperties=False)
     body=dict(model=server['alias'],temperature=0,max_tokens=220,
               response_format=dict(type='json_schema',json_schema=dict(name='edit',strict=True,schema=schema)),
@@ -191,13 +191,16 @@ def propose(rows,opts,cfg,intent,snipers=(),traces=None):
         meets=r['kills']>=threshold and (threshold==1 or bool(r['score']))
         keep=[]
         for j,e in enumerate(r['events']):
+            if j in (opts.get('omit') or {}).get(ident,[]):continue
             head=e.get('headshot') is True
             match=(meets or head) if intent['union'] else (meets and (not intent['headshot'] or head))
             if match and (not intent['sniper'] or (ident,j) in snipers):keep.append(j)
         if not keep or opts['mode']=='multi' and (len(keep)<3 or not r['score']):continue
         omit=[j for j in range(r['kills']) if j not in keep]
         cut={'keep':opts['cut'],'fast':'smart','continuous':'continuous'}[intent['pace']]
-        local=dict(opts,ids=[ident],cut=cut,omit={ident:omit},bounds={})
+        saved={k:v for k,v in (opts.get('bounds') or {}).items()
+               if k.startswith(ident+'-') and cut==opts['cut'] and omit==(opts.get('omit') or {}).get(ident,[])}
+        local=dict(opts,ids=[ident],cut=cut,omit={ident:omit},bounds=saved)
         try:
             plan=compose([r],local,cfg,[],traces)
             if intent['aim']:
@@ -234,8 +237,7 @@ def propose(rows,opts,cfg,intent,snipers=(),traces=None):
                 labels=[r['id']+' · '+('ACE' if r['ace'] else str(r['kills'])+'K') for r,_,_,_ in chosen])
 
 
-def direct(work,cfg,backend):
-    req=load(work/'director.request.json')
+def select_brief(work,cfg,backend,req):
     prompt=req['prompt'].strip()
     opts=req['options']
     if not 1<=len(prompt)<=600:raise ValueError(tr('请输入 1 到 600 字的剪辑要求'))
@@ -257,4 +259,12 @@ def direct(work,cfg,backend):
             snipers=check_snipers(work,relevant,cfg,server) if intent['sniper'] else set()
     proposal=propose(rows,opts,cfg,intent,snipers,load_traces(work,rows,opts))
     checkpoint()
-    save(work/'director.proposal.json',dict(proposal,backend=backend))
+    return dict(proposal,backend=backend)
+
+
+def direct(work,cfg,backend):
+    from conversation import turn
+    req=load(work/'director.request.json')
+    result=turn(work,cfg,backend,req)
+    checkpoint()
+    save(work/'director.proposal.json',result)

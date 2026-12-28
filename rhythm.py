@@ -25,9 +25,11 @@ def movement_runs(trace, rate, lo, hi):
             for i,j in edges.reshape(-1,2) if j-i>=rate*1.75]
 
 
-def speed_windows(shot, row, events, mode, traces):
+def speed_windows(shot, row, events, mode, traces, overrides=None):
     """Only time-compress unused space between separate, verified fights."""
-    if mode=='normal':
+    if overrides and all(overrides.get(shot['id']+'-'+str(j))==1 for j in shot['indices']):
+        return []
+    if mode=='normal' and not overrides:
         return []
     ranges=[]
     if mode=='adaptive' and len(events)>1:
@@ -44,13 +46,23 @@ def speed_windows(shot, row, events, mode, traces):
             lo=max(lo,max(max(e['seen'],e.get('ability_after') or 0) for e in before)+1.2)
             hi=min(hi,min(e.get('ability_time',e['time']) for e in after)-2.1)
             ranges.extend(movement_runs(trace,row['rate'],lo,hi))
-    # One short emphasis per round, never a second copy or a generated frame.
-    t=events[-1]['time']
-    if t==row['last']:
+    # Explicit per-kill overrides are keyed by evidence index, even after reordering.
+    # Coalesce overlapping emphasis regions. Simultaneous kills share one clock.
+    emphasis=[]
+    for j,t in zip(shot['indices'],shot['marks']):
+        mode_rate=.7 if mode!='normal' and t==row['last'] else 1.
+        rate=(overrides or {}).get(shot['id']+'-'+str(j),mode_rate)
+        if type(rate) not in (int,float) or rate not in (.5,.7,.85,1.):
+            from localize import tr
+            raise ValueError(tr('无效参数'))
+        if rate==1:continue
         a,b=max(shot['start']+.18,t-.38),min(t+.67,shot['end']-.18)
-        if b-a>=.55 and a<t<b:
-            ranges.append((a,b,.7))
-    return ranges
+        if b-a<.35 or not a<t<b:continue
+        if emphasis and a<=emphasis[-1][1]:
+            lo,hi,prior=emphasis.pop()
+            a,b,rate=lo,max(hi,b),min(prior,rate)
+        emphasis.append((a,b,rate))
+    return sorted(ranges+emphasis)
 
 
 def mapping(start,end,ranges):

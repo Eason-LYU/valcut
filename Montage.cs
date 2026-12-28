@@ -13,6 +13,8 @@ using Microsoft.Win32;
 
 partial class Studio {
  public class MixRequest {
+  public Dictionary<string,double> rates {get;set;}
+  public Dictionary<string,string> joins {get;set;}
   public Recipe recipe {get;set;}
   public ReferenceStyle reference {get;set;}
   public string[] ids {get;set;}
@@ -70,6 +72,8 @@ partial class Studio {
   readonly Stack<string> undo=new Stack<string>(),redo=new Stack<string>();
   Dictionary<string,int[]> omit=new Dictionary<string,int[]>();
   Dictionary<string,double[]> bounds=new Dictionary<string,double[]>();
+  Dictionary<string,double> rates;
+  Dictionary<string,string> joins;
   string music="",state;
   bool running,ready,playing,ticking,updating,full;
   MixPlan plan;
@@ -81,7 +85,7 @@ partial class Studio {
   void Message(string message){Label("message").Text=message;Label("message").ToolTip=message;}
   string FileIn(string name){return Path.Combine(studio.work,name);}
   MixRequest Options(){
-   return new MixRequest{recipe=activeRecipe,reference=activeStyle,ids=order.Select(c=>c.id).ToArray(),pool=pool.Select(c=>c.id).ToArray(),
+   return new MixRequest{rates=rates,joins=joins,recipe=activeRecipe,reference=activeStyle,ids=order.Select(c=>c.id).ToArray(),pool=pool.Select(c=>c.id).ToArray(),
     mode=studio.Index("mode")==0?"multi":"every",style=studio.Index("style")==1?"vertical":"clean",
     quality=new[]{"compact","standard","high"}[studio.Index("quality")],effect=effects[Box("fx").SelectedIndex],
     level=levels[Box("level").SelectedIndex],cut=Box("pace").SelectedIndex==0?"continuous":"smart",music=music,
@@ -98,7 +102,7 @@ partial class Studio {
    updating=true;
    try{
     order.Clear();order.AddRange(saved.ids.Select(id=>pool.First(c=>c.id==id)));
-    activeRecipe=saved.recipe;activeStyle=saved.reference;music=saved.music??"";bounds=saved.bounds??new Dictionary<string,double[]>();
+    rates=saved.rates;joins=saved.joins;activeRecipe=saved.recipe;activeStyle=saved.reference;music=saved.music??"";bounds=saved.bounds??new Dictionary<string,double[]>();
     omit=saved.omit??new Dictionary<string,int[]>();
     Box("speed").SelectedIndex=Math.Max(0,Array.IndexOf(speeds,saved.speed));
     Box("mix").SelectedIndex=Math.Max(0,Array.IndexOf(mixes,saved.mix));
@@ -534,6 +538,7 @@ partial class Studio {
   public class Proposal {
    public MixRequest options {get;set;} public Intent intent {get;set;}
    public double seconds {get;set;} public int kills {get;set;} public int skipped {get;set;}
+   public Context context {get;set;} public string[] changes {get;set;}
    public string pinned {get;set;} public string[] labels {get;set;}
   }
   string Describe(Proposal p){
@@ -551,67 +556,6 @@ partial class Studio {
    string result=String.Join("   ·   ",parts)+"\n\n"+
     String.Format(Lang.T("{0} 个回合，{1} 杀，预计 {2} 秒，跳过 {3} 组难以分开的击杀"),p.labels.Length,p.kills,p.seconds,p.skipped);
    return result+"\n"+String.Join("   →   ",p.labels);
-  }
-  string lastBrief="";
-  void Director(){
-   if(running)return;
-   Play(false);
-   var dialog=new Window{Title=Lang.T("AI 导演"),Owner=ui,Width=690,Height=595,MinWidth=520,MinHeight=460,
-    Background=Ink("#141F2A"),Foreground=Brushes.White,FontFamily=ui.FontFamily,FontSize=14,
-    WindowStartupLocation=WindowStartupLocation.CenterOwner,Resources=ui.Resources};
-   var body=new DockPanel{Margin=new Thickness(24)};dialog.Content=body;
-   var left=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
-   var go=new Button{Content=Lang.T("生成方案"),Padding=new Thickness(20,10,20,10)};
-   var accept=new Button{Content=Lang.T("采用到时间轴"),IsEnabled=false,Margin=new Thickness(10,0,0,0),Background=Ink("#60DEBA"),Foreground=Ink("#102C28"),Padding=new Thickness(20,10,20,10)};
-   left.Children.Add(go);left.Children.Add(accept);
-   DockPanel.SetDock(left,Dock.Bottom);body.Children.Add(left);
-   var top=new StackPanel();DockPanel.SetDock(top,Dock.Top);body.Children.Add(top);
-   top.Children.Add(new TextBlock{Text=Lang.T("AI 导演"),FontSize=23,FontWeight=FontWeights.Bold});
-   top.Children.Add(new TextBlock{Text=String.Format(Lang.T("在当前 {0} 个回合中重新选片。采用会重建切点，可撤销。"),order.Count),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,10),Foreground=Ink("#A9C3D1")});
-   var input=new TextBox{Text=lastBrief,Height=92,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MaxLength=600,
-    VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(12),Background=Ink("#0C151C"),Foreground=Brushes.White,CaretBrush=Brushes.White,BorderBrush=Ink("#3D685F")};
-   top.Children.Add(input);
-   var examples=new WrapPanel{Margin=new Thickness(0,8,0,12)};
-   foreach(string prompt in new[]{"一分钟左右，爆头或三杀以上，最好的一组 ACE 放最后，快节奏","今天的狙击枪击杀，保留瞄准过程","只要三杀以上，保留完整交火"}){
-    string brief=Lang.T(prompt);
-    var b=new Button{Content=brief.Substring(0,Math.Min(Lang.Code=="zh"?9:18,brief.Length))+"…",ToolTip=brief,Margin=new Thickness(0,0,7,0)};
-    b.Click+=(s,e)=>input.Text=brief;examples.Children.Add(b);
-   }
-   top.Children.Add(examples);
-   var models=new ComboBox{ItemsSource=new[]{Lang.T("快速规则 · 不加载模型"),"Qwen3-VL 8B  /  "+Lang.T("本地"),"Gemma 4 12B  /  "+Lang.T("本地")},
-    SelectedIndex=studio.backend==1&&studio.IsReady("gemma")?2:studio.IsReady("qwen")?1:studio.IsReady("gemma")?2:0};
-   top.Children.Add(models);
-   top.Children.Add(new TextBlock{Text=Lang.T("仅本机处理。狙击筛选需要本地模型，会漏掉未开镜击杀。单杀需在逐杀模式下选入。"),
-    TextWrapping=TextWrapping.Wrap,Foreground=Ink("#9AB5C6"),FontSize=12,Margin=new Thickness(0,8,0,12)});
-   var result=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Ink("#9DE4D1")};
-   body.Children.Add(new ScrollViewer{Content=result,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(0,0,0,12)});
-   Proposal proposal=null;
-   Action reset=()=>{accept.IsEnabled=false;proposal=null;result.Text="";};
-   input.TextChanged+=(s,e)=>reset();models.SelectionChanged+=(s,e)=>reset();
-   dialog.Closing+=(s,e)=>{if(running)e.Cancel=true;};
-   go.Click+=async(s,e)=>{
-    if(running){studio.B("cancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));return;}
-    if(String.IsNullOrWhiteSpace(input.Text)){input.Focus();return;}
-    reset();lastBrief=input.Text.Trim();
-    string backend=new[]{"rules","qwen","gemma"}[models.SelectedIndex];
-    if(backend!="rules"&&!studio.IsReady(backend)){result.Text=Lang.T("请先在设置中下载所选模型，或改用快速规则");return;}
-    running=true;studio.SetBusy(true);top.IsEnabled=false;
-    go.Content=Lang.T("停止任务");result.Text=Lang.T("正在本地核对选片条件…");
-    try{
-     var file=FileIn("director.request.json");
-     File.WriteAllText(file,studio.json.Serialize(new{prompt=lastBrief,options=Options()}));
-     await studio.Run(studio.work,"director --backend "+backend);
-     proposal=studio.json.Deserialize<Proposal>(File.ReadAllText(FileIn("director.proposal.json")));
-     result.Text=Describe(proposal);accept.IsEnabled=true;
-    }catch(OperationCanceledException){result.Text=Lang.T("操作已停止，已完成的本地缓存仍然保留");}
-     catch(Exception ex){result.Text=ex.Message;}
-     finally{running=false;studio.SetBusy(false);top.IsEnabled=true;go.Content=Lang.T("生成方案");}
-   };
-   accept.Click+=(s,e)=>dialog.DialogResult=true;
-   dialog.Loaded+=(s,e)=>input.Focus();
-   if(dialog.ShowDialog()==true&&proposal!=null){
-    Apply(studio.json.Serialize(proposal.options));Change(0);
-   }
   }
   public MixWindow(Studio owner,List<Clip> picks,string testImage){
    studio=owner;pool=picks;request=FileIn("montage.request.json");preview=FileIn("montage.preview.mp4");
@@ -636,7 +580,11 @@ partial class Studio {
    Btn("restore").Click+=(s,e)=>{order.Clear();order.AddRange(pool);omit.Clear();bounds.Clear();Change(0);};
    Btn("reset").Click+=(s,e)=>{Auto(order.ToArray());Change(0);};
    foreach(string id in new[]{"fx","level","pace","speed","mix"})Box(id).SelectionChanged+=(s,e)=>{
-    if(updating)return;if(s==Box("pace"))bounds.Clear();Change(list.SelectedIndex);
+    if(updating)return;
+    if(s==Box("pace"))bounds.Clear();
+    if(s==Box("speed"))rates=null;
+    if(s==Box("fx"))joins=null;
+    Change(list.SelectedIndex);
    };
    Btn("make").Click+=(s,e)=>Make(false);Btn("save").Click+=(s,e)=>Make(true);
    Btn("exportTab").Click+=(s,e)=>{if(ready)Btn("save").Focus();else Make(false);};

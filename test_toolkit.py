@@ -648,6 +648,57 @@ class Approval(unittest.TestCase):
         self.assertEqual([(s['start'],s['end']) for s in plan['segments']],[(2.5,22.),(1.,21.),(1.5,22.5)])
         self.assertEqual([s['marks'] for s in plan['segments']],[[4,20]]*3)
 
+    def director_turn(self,prompt,prior=None,backend='rules',**options):
+        from conversation import turn
+        pool=['KTEST','KOTHER','KLAST','KSPARE']
+        save(self.work/'candidates.json',[dict(self.rows[0],id=k) for k in pool])
+        base=dict(ids=pool[:3],pool=pool,mode='every',style='clean',quality='standard',
+                  cut='continuous',effect='cut',level=25,speed='normal',bounds={},omit={},music='')
+        req=prior or dict(options=base)
+        return turn(self.work,self.cfg,backend,dict(prompt=prompt,context=req.get('context'),
+                                                  options=dict(req['options'],**options)))
+    def test_director_branch_follows_kill_not_position(self):
+        v1=self.director_turn('第二段第一杀慢放')
+        v2=self.director_turn('再慢一点',v1)
+        self.assertEqual(v2['options']['rates'],{'KOTHER-0':.5})
+        self.assertGreater(v2['seconds'],v1['seconds'])
+        v3=self.director_turn('它和第1段互换',v1)
+        self.assertEqual(v3['options']['ids'][0],'KOTHER')
+        self.assertEqual(v3['context']['focus'],'KOTHER')
+        self.assertEqual(v1['options']['rates'],{'KOTHER-0':.7})
+        self.assertEqual(v1['options']['ids'][0],'KTEST')
+        self.assertFalse((self.work/'montage.request.json').exists())
+        self.assertFalse((self.work/'approved.json').exists())
+    def test_director_relative_clip_ordinals(self):
+        v=self.director_turn('把收官那组放到最前面')
+        self.assertEqual(v['options']['ids'],['KLAST','KTEST','KOTHER'])
+        v=self.director_turn('下一段慢放',v)
+        self.assertEqual(v['options']['rates'],{'KTEST-1':.7})
+        v=self.director_turn('上一段和最后一段互换',v)
+        self.assertEqual(v['options']['ids'],['KOTHER','KTEST','KLAST'])
+        with self.assertRaises(ValueError):self.director_turn('上一段慢放')
+    def test_director_checked_pool_and_multi_limits(self):
+        v=self.director_turn('Replace clip 2 with candidate 4')
+        self.assertEqual(v['options']['ids'][1],'KSPARE')
+        for prompt in ('第2段换成候选5','第2段换成候选1','第3段第3杀慢放','第7回合慢放'):
+            with self.assertRaises(ValueError):self.director_turn(prompt)
+        with self.assertRaises(ValueError):self.director_turn('第二段慢放',mode='multi')
+    def test_director_locks_and_partial_failure(self):
+        v=self.director_turn('中间快一点')
+        v['options']['recipe']['pins']=1<<7
+        with self.assertRaises(ValueError):self.director_turn('第1段放最后，再慢一点',v)
+        self.assertEqual(v['options']['ids'][0],'KTEST')
+        self.assertNotIn('rates',v['options'])
+    def test_director_does_not_trust_model_ordinals(self):
+        with patch('director.engine'),patch('director.local_config'),patch('director.ask',return_value={'command':'第2段慢放'}):
+            with self.assertRaises(ValueError):self.director_turn('给收尾来点电影感',backend='qwen')
+    def test_director_local_transition_and_omissions(self):
+        v=self.director_turn('第2段转场改成淡黑',omit={'KTEST':[0]})
+        self.assertEqual(v['kills'],5)
+        self.assertEqual(list(v['options']['joins'].values()),['dip'])
+        v=self.director_turn('第1段第1杀慢放',v)
+        self.assertEqual(v['options']['rates'],{'KTEST-1':.7})
+        self.assertEqual(v['options']['omit'],{'KTEST':[0]})
     def test_no_automatic_render(self):
         with self.assertRaises(ValueError):render(self.work,self.work/'out.mp4',self.cfg)
     def test_batch_restores_original_order(self):

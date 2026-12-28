@@ -4,7 +4,7 @@
 
 安装包使用 NSIS，安装到当前 Windows 账户，包含桌面快捷方式、开始菜单入口和卸载器。安装目录与用户数据分开。目录中没有大模型权重。请勿将本地开发目录、录像或模型一起推送到 Git。
 
-桌面显示版本为 1.72，内部版本为 1.7.2.0。构建生成同内容的两个安装包名。自动更新和 Git 标签使用 1.7.2，试用下载可使用 1.72。
+发布版本为 1.8.0，Windows 产品版本为 1.8.0.0。自动更新和 Git 标签使用 v1.8.0。
 
 ## 在 Windows x64 上重新构建
 
@@ -13,7 +13,7 @@
 本仓库只存应用源码和依赖文件清单。准备依赖有两种方法。
 
 - 下载使用相同依赖清单的 Release 的安装程序，将其安装到本地。将该安装目录用作 --assets。构建脚本只取 dependencies.sha256 中列出的 runtime、tools、models 文件并逐一核验，不会读取用户数据目录。
-- 如发布页同时提供 VALCUT-runtime-1.7.2.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
+- 如发布页同时提供 VALCUT-runtime-1.8.0.zip，可将它解压到空目录，将该目录用作 --assets。开发依赖包里没有大模型，无需用 Git LFS。
 
 在克隆的源码根目录执行以下命令，按需替换路径。
 
@@ -41,7 +41,7 @@ Pop-Location
 
 ~~~powershell
 $dest = Join-Path $PWD 'build\test-install'
-Start-Process .\dist\VALCUT-1.7.2-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
+Start-Process .\dist\VALCUT-1.8.0-Windows-x64-Setup.exe -ArgumentList "/S /ISOLATED /D=$dest" -Wait
 & "$dest\run.cmd" doctor
 ~~~
 

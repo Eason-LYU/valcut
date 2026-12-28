@@ -75,7 +75,7 @@ partial class Studio {
  }
  void InitPreferences(){
   var version=typeof(Studio).Assembly.GetName().Version;
-  M<TextBlock>("version").Text="VALCUT    v"+(version.ToString(3)=="1.7.2"?"1.72":version.ToString(3))+"    /    Windows x64";
+  M<TextBlock>("version").Text="VALCUT    v"+version.ToString(3)+"    /    Windows x64";
   var note=M<TextBlock>("settingsNote");
   var tabs=M<TabControl>("prefsTabs");
   string modelNote=note.Text;
