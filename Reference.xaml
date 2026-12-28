@@ -19,6 +19,7 @@
  <DockPanel Margin="24,18">
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
    <Button Name="load" DockPanel.Dock="Right" Content="打开模板" Margin="8,0,0,0"/>
+   <Button Name="combine" Content="自由组合" DockPanel.Dock="Right" Margin="8,0,0,0" Background="#393452"/>
    <Button Name="save" DockPanel.Dock="Right" Content="保存 / 分享" IsEnabled="False"/>
    <TextBlock Text="参考风格" FontWeight="Bold" FontSize="24"/>
   </DockPanel>

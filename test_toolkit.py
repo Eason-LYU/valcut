@@ -575,6 +575,79 @@ class Approval(unittest.TestCase):
             with self.assertRaises(ValueError):analyze(self.work,self.src)
         with self.assertRaises(ValueError):analyze(self.work,self.src,[self.src])
 
+    def test_recipe_schema_and_portability(self):
+        from reference import verify_recipe,verify_template,split_elements
+        t=split_elements(self.template())
+        self.assertEqual(t['version'],2)
+        self.assertEqual(verify_recipe(t),verify_template(t))
+        self.assertEqual(split_elements(t),t)
+        self.assertEqual(t['speed'],-1)
+        self.assertEqual(t['mix'],3)
+        for wrong in (dict(origins=[1]*9),dict(pins=1024),dict(pins=True),dict(beat=9),
+                      dict(heads=[1,2,3.1]),dict(tails=[0,0,float('inf')]),dict(path='secret'),
+                      dict(effect=-2),dict(speed=3),dict(mix=1.2),dict(version=1)):
+            with self.assertRaises(ValueError):verify_recipe(dict(t,**wrong))
+
+    def test_recipe_all_sources(self):
+        from reference import split_elements,verify_recipe
+        data=load(ROOT/'palette.json')
+        self.assertEqual(list(data),list('ABCDEFGH'))
+        for t in data.values():
+            self.assertEqual(verify_recipe(t),split_elements(t))
+
+    def test_recipe_library_skips_bad_metadata(self):
+        from reference import style_library
+        folder=self.work/'styles'
+        folder.mkdir()
+        save(folder/'valid.json',self.template())
+        save(folder/'bad.json',dict(self.template(),file='secret'))
+        with patch('media.data_root',return_value=self.work):
+            style_library(self.work)
+            data=load(self.work/'style-library.json')
+            self.assertEqual((len(data['items']),data['skipped']),(9,1))
+            with self.assertRaises(ValueError):style_library(self.work,[folder/'bad.json'])
+
+    def test_recipe_preserves_manual_settings(self):
+        from reference import split_elements,with_recipe
+        opts=dict(ids=['KTEST'],speed='finish',effect='blur',mix='plain',bounds={'KTEST-0':[2.,22.]})
+        t=split_elements(self.template())
+        saved=with_recipe(opts,t)
+        self.assertEqual(saved['speed'],'finish')
+        self.assertEqual(saved['mix'],'both')
+        self.assertEqual(saved['effect'],'motion')
+        self.assertEqual(opts['effect'],'blur')
+        self.assertEqual(saved['bounds'],opts['bounds'])
+
+    def test_recipe_handles_and_beat_window(self):
+        from montage import compose
+        from reference import split_elements
+        t=dict(split_elements(self.template()),heads=[1.5,2.,2.5],tails=[1.5,2.,1.25],beat=0)
+        opts=dict(ids=['KTEST'],mode='every',style='clean',quality='standard',
+                  cut='continuous',effect='cut',level=25,recipe=t)
+        def shot():return compose(self.rows,opts,self.cfg,[(17.8,.9)])['segments'][0]
+        s=shot()
+        self.assertEqual((s['start'],s['end']),(2.5,21.25))
+        self.assertNotIn('accent',s)
+        t['beat']=1
+        self.assertNotIn('accent',shot())
+        t['beat']=2
+        self.assertAlmostEqual(shot()['impact'],17.8)
+        opts['bounds']={'KTEST-0':[1.,22.]}
+        self.assertEqual((shot()['start'],shot()['end']),(1.,22.))
+        opts['reference']=self.template()
+        with self.assertRaises(ValueError):shot()
+
+    def test_recipe_independent_thirds(self):
+        from montage import compose
+        from reference import split_elements
+        rows=[dict(self.rows[0],id='R'+str(i)) for i in range(3)]
+        opts=dict(ids=[r['id'] for r in rows],mode='every',style='clean',quality='standard',
+                  cut='continuous',effect='cut',level=25)
+        t=dict(split_elements(self.template()),heads=[1.5,0.,2.5],tails=[2.,1.,0.])
+        plan=compose(rows,dict(opts,recipe=t),self.cfg,[])
+        self.assertEqual([(s['start'],s['end']) for s in plan['segments']],[(2.5,22.),(1.,21.),(1.5,22.5)])
+        self.assertEqual([s['marks'] for s in plan['segments']],[[4,20]]*3)
+
     def test_no_automatic_render(self):
         with self.assertRaises(ValueError):render(self.work,self.work/'out.mp4',self.cfg)
     def test_batch_restores_original_order(self):

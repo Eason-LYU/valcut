@@ -9,8 +9,8 @@ using System.Windows;
 using System.Windows.Controls;
 
 [assembly:System.Reflection.AssemblyProduct("VALCUT")]
-[assembly:System.Reflection.AssemblyVersion("1.7.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("1.7.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.7.2.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.7.2.0")]
 
 static class Lang {
  static Dictionary<string,string> labels;

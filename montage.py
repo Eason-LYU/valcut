@@ -161,9 +161,12 @@ def compose(rows, opts, cfg, hits, traces=None):
     plan = timeline(ordered, opts['style'], dict(cfg, **{k:opts[k] for k in ('quality','mode','cut')}))
     originals=chosen
     chosen = edit_segments(originals,plan,opts)
-    if opts.get('reference') is not None:
-        from reference import pace_shots
+    slip=.52
+    if opts.get('reference') is not None or opts.get('recipe') is not None:
+        from reference import pace_shots,BEAT_WINDOWS
         pace_shots(plan,originals,opts)
+        recipe=opts.get('recipe') or opts.get('reference')
+        if recipe['version']==2 and recipe['beat']>=0:slip=BEAT_WINDOWS[recipe['beat']]
     selected = list(chosen.values())
     settings = plan['settings']
     settings['label'] = False
@@ -178,10 +181,10 @@ def compose(rows, opts, cfg, hits, traces=None):
         first = min(lead(e) for e in events)
         tail = max(max(e['seen'], e.get('ability_after') or 0) for e in events)
         # Keep adjacent shots disjoint. Slip only this shot's head, leave the tail intact.
-        left = max(s['left'], s['start']-.52)
+        left = max(s['left'], s['start']-slip)
         if i and segments[i-1]['id'] == s['id']:
             left = max(left, segments[i-1]['end'])
-        right = min(first-1.2, s['start']+.52)
+        right = min(first-1.2, s['start']+slip)
         if 'reference_headroom' in s:
             right=min(right,s['reference_headroom'])
         anchor = events[-1]['time']
@@ -191,7 +194,7 @@ def compose(rows, opts, cfg, hits, traces=None):
         base=now+offset(parts,anchor)
         if ranges:right=min(right,ranges[0][0]-.1)
         choices = [(strength - abs(t-base)*1.2, t) for t, strength in hits
-                   if left <= s['start']+base-t <= right and abs(t-base) <= .52]
+                   if left <= s['start']+base-t <= right and slip>0 and abs(t-base) <= slip]
         if choices and s['token'] not in (opts.get('bounds') or {}):
             beat=max(choices)[1]
             s['start']=round(s['start']+base-beat,6)

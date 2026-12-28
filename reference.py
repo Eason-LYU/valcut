@@ -176,7 +176,81 @@ def refine(cuts,rows,end):
     return sorted(found,key=lambda c:c['at'])
 
 
+EFFECTS=('auto','blur','dip','cut','motion')
+SPEEDS=('normal','finish','adaptive')
+MIXES=('plain','align','duck','both')
+BEAT_WINDOWS=(0.,.2,.35,.52)
+
+
+def verify_recipe(t):
+    bad=ValueError(tr('风格文件无效或版本不兼容'))
+    if type(t)!=dict or set(t)-{'pins','origins'}!=set('version heads tails effect speed mix beat'.split()):
+        raise bad
+    if type(t['version'])!=int or t['version']!=2:raise bad
+    if type(t.get('pins',0))!=int or not 0<=t.get('pins',0)<1024:raise bad
+    if t.get('origins') is not None:
+        ids=t['origins']
+        if type(ids)!=list or len(ids)!=10 or not all(type(k)==int and -1<=k<=8 for k in ids):raise bad
+    for k,cap in [('heads',3.),('tails',2.5)]:
+        if type(t[k])!=list or len(t[k])!=3:raise bad
+        if not all(type(n) in (int,float) and (n==0 or .5<=n<=cap) for n in t[k]):raise bad
+    for k,choices in [('effect',EFFECTS),('speed',SPEEDS),('mix',MIXES),('beat',BEAT_WINDOWS)]:
+        if type(t[k])!=int or not -1<=t[k]<len(choices):raise bad
+    return t
+
+
+def split_elements(t):
+    verify_template(t)
+    if t['version']==2:return t
+    typical=[x*.7+t['median']*.3 for x in t['thirds']]
+    effect=2 if t['flash'] and t['flash']*4>=t['shots']-1 else 4 if t['blur'] and t['blur']*5>=t['shots']-1 else 3
+    speed=-1
+    if t['coverage']>=25 and t['slow'] is not None:
+        speed=2 if t['fast']>=5 else 1 if t['slow']>=3 else 0
+    attack=t['attack']
+    # This is an editing suggestion, not a tempo estimate of the reference audio.
+    beat=-1 if attack is None else 3 if attack>=35 else 2 if attack>=25 else 1 if attack>0 else 0
+    return dict(version=2,heads=[round(min(3.,1.05+.41*x),6) for x in typical],
+                tails=[round(min(2.5,.65+.35*x),6) for x in typical],
+                effect=effect,speed=speed,mix=3 if beat==3 else -1,beat=beat)
+
+
+def read_style(path):
+    if path.stat().st_size>4096:raise ValueError(tr('风格文件无效或版本不兼容'))
+    return verify_template(load(path))
+
+
+def style_library(work,extra=()):
+    from media import data_root, ROOT
+    folder=data_root()/'styles'
+    items=[dict(name=key,value=verify_recipe(item)) for key,item in load(ROOT/'palette.json').items()]
+    skipped=0
+    paths=sorted(folder.glob('*.json')) if folder.exists() else []
+    for path in paths+list(extra):
+        checkpoint()
+        try:
+            value=split_elements(read_style(path))
+        except (ValueError,OSError,RecursionError):
+            if path in extra:raise ValueError(tr('风格文件无效或版本不兼容'))
+            skipped+=1
+            continue
+        if path not in extra and any(v['value']==value for v in items):continue
+        items.append(dict(name=path.stem,value=value))
+    work.mkdir(parents=True,exist_ok=True)
+    save(work/'style-library.json',dict(items=items,skipped=skipped))
+
+
+def with_recipe(opts,t):
+    # Explicit application only. Later manual editor changes keep precedence.
+    verify_recipe(t)
+    out=dict(opts,reference=None,recipe=t)
+    for k,values in [('effect',EFFECTS),('speed',SPEEDS),('mix',MIXES)]:
+        if t[k]>=0:out[k]=values[t[k]]
+    return out
+
+
 def verify_template(t):
+    if type(t)==dict and t.get('version')==2:return verify_recipe(t)
     def number(x,lo,hi):
         return type(x) in (int,float) and lo<=x<=hi
     bad=ValueError(tr('风格文件无效或版本不兼容'))
@@ -232,8 +306,7 @@ def analyze(work,video,sources=()):
 
 def reference(work,video,sources,template):
     if template:
-        if template.stat().st_size>4096:raise ValueError(tr('风格文件无效或版本不兼容'))
-        result=verify_template(load(template))
+        result=read_style(template)
     else:
         result=analyze(work,video,sources)
     work.mkdir(exist_ok=True,parents=True)
@@ -243,20 +316,23 @@ def reference(work,video,sources,template):
 
 def pace_shots(plan,rows,opts):
     """Shape handles within existing evidence, never split a continuous round."""
-    template=verify_template(opts['reference'])
+    if opts.get('recipe') is not None and opts.get('reference') is not None:
+        raise ValueError(tr('无效参数'))
+    template=verify_recipe(opts['recipe']) if opts.get('recipe') is not None else verify_template(opts['reference'])
+    recipe=split_elements(template)
     segments=plan['segments']
     for i,shot in enumerate(segments):
         if shot['token'] in (opts.get('bounds') or {}):continue
         row=rows[shot['id']]
         third=min(2,int(3*(i+.5)/len(segments)))
-        typical=template['thirds'][third]*.7+template['median']*.3
-        head=min(3.,1.05+.41*typical)
-        tail=min(2.5,.65+.35*typical)
+        head=recipe['heads'][0 if len(segments)==1 and template['version']==2 else third]
+        tail=recipe['tails'][2 if len(segments)==1 and template['version']==2 else third]
+        if not head and not tail:continue
         selected=[row['events'][j] for j in shot['indices']]
         first=min(e.get('ability_time',e['time']) for e in selected)
         last=max(max(e['time'],e.get('ability_after') or 0) for e in selected)
-        left=first-head
-        right=last+tail
+        left=first-head if head else shot['start']
+        right=last+tail if tail else shot['end']
         for j in shot['indices']:
             timing=row.get('timing') or []
             if j>=len(timing):continue

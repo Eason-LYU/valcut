@@ -66,6 +66,9 @@ def main():
     choice=ref.add_mutually_exclusive_group(required=True)
     choice.add_argument('--video',type=Path)
     choice.add_argument('--template',type=Path)
+    choice.add_argument('--library',action='store_true')
+    ref.add_argument('--add',type=Path,action='append',default=[])
+    ref.add_argument('--apply',action='store_true')
     ref.add_argument('--original',action='append',type=Path,default=[])
     director=commands.add_parser('director')
     director.add_argument('--backend',choices=['rules','qwen','gemma'],default='rules')
@@ -134,7 +137,12 @@ def main():
                 sel['revision'] if sel is not None else None)
         print(tr('已更新审核结果和时间轴'),work/'timeline.json')
     elif args.command=='reference':
-        from reference import reference
+        from reference import reference,style_library,with_recipe,read_style,split_elements
+        if args.library:return style_library(work,args.add)
+        if args.apply:
+            if not args.template:raise ValueError(tr('无效参数'))
+            result=with_recipe(load(work/'montage.request.json'),split_elements(read_style(args.template)))
+            return save(work/'montage.proposal.json',result)
         reference(work,args.video,args.original,args.template)
     elif args.command=='director':
         from director import direct

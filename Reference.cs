@@ -23,7 +23,7 @@ partial class Studio {
    if(running)return;
    Play(false);
    studio.ShowReference(ui,activeStyle,style=>{
-    activeStyle=style;
+    activeRecipe=null;activeStyle=style;
     if(style!=null){
      updating=true;
      try{
@@ -33,13 +33,13 @@ partial class Studio {
      }finally{updating=false;}
     }
     Change(list.SelectedIndex);
-   });
+   },activeRecipe,AdoptRecipe);
   }
  }
- void ShowReference(Window owner,ReferenceStyle initial,Action<ReferenceStyle> apply){
-  try{ReferencePicker(owner,initial,apply);}catch(Exception ex){Error(ex);}
+ void ShowReference(Window owner,ReferenceStyle initial,Action<ReferenceStyle> apply,Recipe recipe=null,Action<Recipe> adopt=null){
+  try{ReferencePicker(owner,initial,apply,recipe,adopt);}catch(Exception ex){Error(ex);}
  }
- void ReferencePicker(Window owner,ReferenceStyle initial,Action<ReferenceStyle> apply){
+ void ReferencePicker(Window owner,ReferenceStyle initial,Action<ReferenceStyle> apply,Recipe recipe,Action<Recipe> adopt){
   Window dialog;
   using(var input=File.OpenRead(Path.Combine(root,"Reference.xaml")))dialog=(Window)XamlReader.Load(input);
   dialog.Owner=owner;dialog.MaxHeight=SystemParameters.WorkArea.Height;Lang.Bind(dialog)();
@@ -86,7 +86,24 @@ partial class Studio {
    label("advice").Text=Lang.T("按三段节奏调整交火前后留白，保留手动切点和回合内节奏模式。")+"\n"+effect+"   ·   "+speed+
     (s.attack>=35?"   ·   "+Lang.T("高潮对位 + 配乐避让"):"");
   };
-  button("detach").Visibility=initial==null?Visibility.Collapsed:Visibility.Visible;
+  Recipe combination=null;
+  bool composed=false;
+  Action<string> combine=path=>{
+   if(working)return;
+   OpenMixer(dialog,recipe,adopt==null?null:(Action<Recipe>)(r=>{
+    combination=r;composed=true;dialog.DialogResult=true;
+   }),path);
+  };
+  button("combine").Click+=(s,e)=>{
+   try{
+    string file=null;
+    if(selected!=null){
+     file=Path.Combine(cache,"active-style.json");File.WriteAllText(file,json.Serialize(selected));
+    }
+    combine(file);
+   }catch(Exception ex){info.Text=ex.Message;}
+  };
+  button("detach").Visibility=initial==null&&recipe==null?Visibility.Collapsed:Visibility.Visible;
   button("detach").Click+=(s,e)=>{selected=null;dialog.DialogResult=true;};
   button("apply").Visibility=apply==null?Visibility.Collapsed:Visibility.Visible;
   button("apply").Click+=(s,e)=>dialog.DialogResult=true;
@@ -130,6 +147,7 @@ partial class Studio {
     template=file.FileName;
     video=null;sources=new string[0];changed();
    }
+   bool isRecipe=false;
    working=true;SetBusy(true);
    display(null,Lang.T("镜头节奏估计"));
    ((Border)dialog.FindName("inputs")).IsEnabled=button("detach").IsEnabled=button("load").IsEnabled=false;
@@ -140,7 +158,8 @@ partial class Studio {
     string args=template!=null?"--template "+Q(template):"--video "+Q(video)+String.Concat(sources.Select(f=>" --original "+Q(f)));
     await Run(cache,"reference "+args);
     var result=json.Deserialize<ReferenceStyle>(File.ReadAllText(Path.Combine(cache,"reference.style.json")));
-    display(result,Path.GetFileNameWithoutExtension(template??video));
+    isRecipe=result.version==2;
+    if(!isRecipe)display(result,Path.GetFileNameWithoutExtension(template??video));
    }catch(OperationCanceledException){info.Text=Lang.T("已停止分析");}
     catch(Exception ex){info.Text=ex.Message;}
    finally{
@@ -148,8 +167,9 @@ partial class Studio {
     ((ProgressBar)dialog.FindName("progress")).Visibility=Visibility.Hidden;
     run.Content=Lang.T("分析参考片");run.IsEnabled=video!=null;working=false;SetBusy(false);
    }
+   if(isRecipe)combine(template);
   };
   run.Click+=launch;button("load").Click+=launch;
-  if(dialog.ShowDialog()==true&&apply!=null)apply(selected);
+  if(dialog.ShowDialog()==true){if(composed)adopt(combination);else if(apply!=null)apply(selected);}
  }
 }

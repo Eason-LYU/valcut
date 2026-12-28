@@ -13,6 +13,10 @@ $setup=Get-Item -LiteralPath "dist\VALCUT-$version-Windows-x64-Setup.exe"
 $hash=(Get-FileHash -LiteralPath $setup.FullName).Hash.ToLowerInvariant()
 if ((Get-Content ($setup.FullName+'.sha256') -Raw).Trim() -cne "$hash  $($setup.Name)") { throw 'Digest mismatch' }
 if ((Get-Item "$stage\VALCUT.exe").VersionInfo.ProductVersion -ne "$version.0" -or $setup.VersionInfo.ProductVersion -ne "$version.0") { throw 'Product metadata mismatch' }
+if ($version -eq '1.7.2') {
+    $local=Get-Item -LiteralPath 'dist\VALCUT-1.72-Windows-x64-Setup.exe'
+    if ((Get-FileHash $local.FullName).Hash.ToLowerInvariant() -ne $hash) { throw 'Display version installer mismatch' }
+}
 $dest=Join-Path $testRoot 'installed'
 $p=Start-Process -FilePath $setup.FullName -WindowStyle Hidden -ArgumentList "/S /ISOLATED /D=$dest" -Wait -PassThru
 if ($p.ExitCode -ne 0 -or !(Test-Path "$dest\isolated.flag")) { throw 'Isolated install failed' }

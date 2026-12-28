@@ -4,6 +4,8 @@
 
 ## 电脑上保存的内容
 
+自由组合会在本地 reference 目录缓存模板显示名及数值。分享用的组合 JSON 只含数字选择、内置编号和锁定状态。
+
 参考风格在用户数据目录的 reference 文件夹保存最近的分析报告和模板，包括文件指纹、估计切点与匹配时间。保存到 styles 的模板只包含统计数字和空值。文件名可能透露个人信息，请在分享前检查。参考视频与音轨不会上传或写入模板。
 
 剪辑工作台在项目目录保存时间轴、配乐路径、波形和预览。项目内 preview-cache 可能含有原声和画面的分段预览。清理分段缓存会保留合成预览、时间轴、分析数据与原始文件。AI 导演将本次指令、筛选方案和可能的武器分类缓存在本机。导演功能不调用 Flash。
@@ -25,6 +27,8 @@
 如需报告隐私问题，可在 [GitHub](https://github.com/Eason-LYU/valcut/issues) 描述已脱敏的复现步骤。请勿公开原片、姓名、密钥或完整日志。
 
 ## English
+
+The style mixer caches display names and numbers locally under reference. Exported mixes contain numeric settings, built-in IDs and locks only.
 
 Style reference stores the latest report and numeric template in the reference folder under local app data. Reports can include file fingerprints, cuts and time correspondences. Templates contain only numeric metrics and null values. Review filenames before sharing. Reference video and sound are never uploaded or embedded.
 

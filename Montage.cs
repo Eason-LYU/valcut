@@ -13,6 +13,7 @@ using Microsoft.Win32;
 
 partial class Studio {
  public class MixRequest {
+  public Recipe recipe {get;set;}
   public ReferenceStyle reference {get;set;}
   public string[] ids {get;set;}
   public string[] pool {get;set;}
@@ -80,7 +81,7 @@ partial class Studio {
   void Message(string message){Label("message").Text=message;Label("message").ToolTip=message;}
   string FileIn(string name){return Path.Combine(studio.work,name);}
   MixRequest Options(){
-   return new MixRequest{reference=activeStyle,ids=order.Select(c=>c.id).ToArray(),pool=pool.Select(c=>c.id).ToArray(),
+   return new MixRequest{recipe=activeRecipe,reference=activeStyle,ids=order.Select(c=>c.id).ToArray(),pool=pool.Select(c=>c.id).ToArray(),
     mode=studio.Index("mode")==0?"multi":"every",style=studio.Index("style")==1?"vertical":"clean",
     quality=new[]{"compact","standard","high"}[studio.Index("quality")],effect=effects[Box("fx").SelectedIndex],
     level=levels[Box("level").SelectedIndex],cut=Box("pace").SelectedIndex==0?"continuous":"smart",music=music,
@@ -97,7 +98,7 @@ partial class Studio {
    updating=true;
    try{
     order.Clear();order.AddRange(saved.ids.Select(id=>pool.First(c=>c.id==id)));
-    activeStyle=saved.reference;music=saved.music??"";bounds=saved.bounds??new Dictionary<string,double[]>();
+    activeRecipe=saved.recipe;activeStyle=saved.reference;music=saved.music??"";bounds=saved.bounds??new Dictionary<string,double[]>();
     omit=saved.omit??new Dictionary<string,int[]>();
     Box("speed").SelectedIndex=Math.Max(0,Array.IndexOf(speeds,saved.speed));
     Box("mix").SelectedIndex=Math.Max(0,Array.IndexOf(mixes,saved.mix));
@@ -182,6 +183,7 @@ partial class Studio {
     Label("count").Text=order.Count+" / "+pool.Count;
     Label("track").Text=music==""?Lang.T("游戏原声"):Path.GetFileName(music);
     Label("track").ToolTip=music;Box("mix").IsEnabled=Box("level").IsEnabled=music!="";
+    Btn("combine").Content=Lang.T("自由组合")+(activeRecipe==null?"":"  ✓");
     Btn("reference").Content=Lang.T("参考风格")+(activeStyle==null?"":"  ·  "+activeStyle.median.ToString("0.##")+"s");
     Label("beats").Text=MusicNote();
     Label("summary").Text=String.Join("     ",order.GroupBy(Badge).OrderByDescending(g=>g.First().kills).Select(g=>g.Key+" × "+g.Count()))+
@@ -245,6 +247,7 @@ partial class Studio {
   }
   async void Change(int index,int history=0){
    if(updating||running)return;
+   SyncMixerOptions();
    var next=studio.json.Serialize(Options());
    if(next==state&&plan!=null){Refresh(index);return;}
    Release();running=true;Enabled();studio.SetBusy(true);
@@ -318,6 +321,7 @@ partial class Studio {
     await studio.Run(studio.work,export?"montage --confirm-output "+studio.Q(dest):"montage");
     if(export){Message(Lang.T("成片已保存   ")+dest);studio.Status(Label("message").Text);return;}
     player.Source=new Uri(preview);player.Volume=1;ready=true;Seek(slider.Value);Play(true);
+    Btn("combine").Content=Lang.T("自由组合")+(activeRecipe==null?"":"  ✓");
     Btn("reference").Content=Lang.T("参考风格")+(activeStyle==null?"":"  ·  "+activeStyle.median.ToString("0.##")+"s");
     Label("beats").Text=MusicNote();
     Message(Lang.T("点击左侧镜头跳转。确认后从原片导出。"));
@@ -638,6 +642,7 @@ partial class Studio {
    Btn("exportTab").Click+=(s,e)=>{if(ready)Btn("save").Focus();else Make(false);};
    Btn("smartEdit").Click+=(s,e)=>SmartEdit();
    Btn("cached").Click+=(s,e)=>ClearCache();
+   Btn("combine").Click+=(s,e)=>EditMix();
    Btn("reference").Click+=(s,e)=>ReferenceDialog();
    Btn("director").Click+=(s,e)=>Director();
    Btn("back").Click+=(s,e)=>ui.Close();Btn("settings").Click+=(s,e)=>{ui.Close();studio.ShowModels();};

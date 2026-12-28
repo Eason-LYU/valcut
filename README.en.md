@@ -8,6 +8,17 @@
 
 Turn VALORANT replays and live POV recordings into highlight reels on your PC. Review the evidence for each kill, pick clips and export from the original recordings. No manual timestamps required.
 
+## 1.72 Style mixer
+
+Open **Editor → Style mixer**. You can also start from **Style reference → Style mixer** in the main window. Use any of the eight built-in sources, add local 1.7 templates or reuse saved mixes.
+
+1. Select a starting style and click **Fill unlocked**. Choose lead-ins and tails independently for the opening, middle and final third. Try A for the opening, B for the middle and C for the ending. You can also mix sources within each shot.
+2. Choose transitions, speed, beat adjustment and music mixing separately. Direct settings appear at the bottom of each list. Beat adjustment can be off or limited to 0.20, 0.35 or 0.52 seconds. It and music mixing require a separately chosen track. Reference audio stays out.
+3. Lock favorite choices, then **Shuffle unlocked**. **Save mix as** exports a standalone numeric JSON including locks and built-in source IDs. Custom choices retain their values without the file names. Reopen via **Style reference → Open template**. No original video or template files are needed.
+4. Apply in the editor. Ctrl+Z and Ctrl+Y undo and redo the whole change. Selection, cut mode, combat and manual trims stay protected. Handle targets stay within existing material. Single shots use the opening lead-in and final tail. Preview and confirm before export.
+
+Run `highlights.py --work <folder> reference --library` with optional repeated `--add <style.json>`. Use `reference --template <mix.json> --apply` to read the existing request and write a separate `montage.proposal.json`. Review and save as `montage.request.json` to preview. Version 2 stores heads, tails and numeric effect, speed, beat and mix choices. A zero handle keeps the existing edge. A setting of -1 keeps the current choice. Locks govern mixer changes. Manual timeline editing remains available.
+
 ## 1.7 Style reference
 
 Choose **Style reference** from the main window. Pick an edited MP4 or WebM and click **Analyze edit**. Optionally select one or more corresponding source videos with **Match originals** first. This does not scan for kills or add media to the bin. **Save / share** writes a named JSON template, by default under styles in your local data folder.
